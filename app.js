@@ -2,7 +2,20 @@ const $ = id => document.getElementById(id);
 const { SUPABASE_URL: URL_, SUPABASE_KEY: KEY } = window.CONFIG;
 const db = URL_ && KEY ? supabase.createClient(URL_, KEY) : null;
 let user = db ? null : { id: "me", name: "You" };
-let posts = [], view = "home";
+let posts = [], view = "home", messages = [], peer = null, group = "";
+const ICONS = {
+  home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", explore: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
+  bell: "M6 9a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4", chat: "M4 4h16v12H9l-5 4z",
+  saved: "M6 3h12v18l-6-4-6 4z", group: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M19 15c2 1 3 3 3 6",
+  user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6", plus: "M12 5v14M5 12h14",
+  moon: "M20 14A8 8 0 1110 4a7 7 0 0010 10z", image: "M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4M15 8h.01",
+  like: "M12 20S3 14 3 8a4.5 4.5 0 019-1 4.500 4.500 0 019 1c0 6-9 12-9 12z", share: "M4 12v8h16v-8M12 15V3M7 8l5-5 5 5",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14", chart: "M4 19l6-7 4 4 6-9M15 7h5v5",
+  bulb: "M9 18h6M10 21h4M12 3a6 6 0 00-3 11v1h6v-1a6 6 0 00-3-11", coin: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v10M9 9h5M9 15h5"
+};
+const icon = name => Object.assign(document.createElement("i"), { className: "icon",
+  innerHTML: `<svg viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>` });
+const TOPICS = [["chart", "Market", "market"], ["bulb", "Tips", "tip"], ["coin", "Gold", "gold|xau"], ["coin", "Crypto", "btc|crypto|bitcoin"], ["chart", "Forex", "usd|eur|forex"], ["user", "Mindset", "patience|mindset|discipline"]];
 
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { $("notice").textContent = "Your browser blocked saving."; } };
@@ -16,6 +29,7 @@ async function load() {
       .order("created_at", { ascending: false }).limit(100);
     if (error) return $("notice").textContent = "Could not load posts: " + error.message;
     posts = data;
+    messages = user ? (await db.from("messages").select("*").order("id")).data || [] : [];
   }
   render();
 }
@@ -33,8 +47,9 @@ function el(tag, props = {}, ...kids) {
   node.append(...kids.filter(Boolean));
   return node;
 }
-const avatar = name => el("span", { className: "avatar", textContent: (name || "?")[0].toUpperCase() });
-const find = text => { $("search").value = text; view = "home"; render(); };
+const avatar = name => el("span", { className: "avatar c" + ((name || "?").charCodeAt(0) % 4), textContent: (name || "?")[0].toUpperCase() });
+const button = (name, text, onclick, className = "") => el("button", { onclick, className }, icon(name), el("span", { textContent: text }));
+const find = text => { $("search").value = text; view = "home"; render(); scrollTo(0, 0); };
 
 function like(p) {
   if (needUser()) return;
@@ -73,7 +88,7 @@ async function share(p) {
 function card(p) {
   const input = el("input", { placeholder: "Write a comment", maxLength: 500 });
   input.onkeydown = e => { if (e.key === "Enter") comment(p, input); };
-  const action = (text, onclick, on) => el("button", { textContent: text, onclick, className: on ? "on" : "" });
+  const action = (name, text, onclick, on) => button(name, text, onclick, on ? "on" : "");
   return el("article", {},
     el("div", { className: "row" }, avatar(p.author),
       el("div", {}, el("div", { className: "who", textContent: p.author }),
@@ -83,38 +98,76 @@ function card(p) {
     el("p", { textContent: p.body }),
     /^(https:|data:image\/)/.test(p.image || "") && el("img", { src: p.image, alt: "Photo shared by " + p.author, loading: "lazy" }),
     el("div", { className: "row actions" },
-      action("👍 Like " + p.likes.length, () => like(p), p.likes.some(l => l.user_id === user?.id)),
-      action("💬 Comment " + p.comments.length, () => input.focus()),
-      action("↗ Share", () => share(p)),
-      action(saved.includes(p.id) ? "🔖 Saved" : "🔖 Save", () => bookmark(p), saved.includes(p.id)),
-      user?.id === (p.user_id || "me") && action("🗑 Delete", () => remove(p))),
+      action("like", p.likes.length, () => like(p), p.likes.some(l => l.user_id === user?.id)),
+      action("chat", p.comments.length, () => input.focus()),
+      action("share", "Share", () => share(p)),
+      action("saved", saved.includes(p.id) ? "Saved" : "Save", () => bookmark(p), saved.includes(p.id)),
+      db && p.user_id !== user?.id && action("user", "Message", () => { if (needUser()) return; peer = { id: p.user_id, name: p.author }; go("messages"); }),
+      user?.id === (p.user_id || "me") && action("trash", "Delete", () => remove(p))),
     ...[...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
       el("div", { className: "comment" }, el("b", { textContent: c.author + " " }), c.body)),
     el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => comment(p, input) })));
 }
 
 // Returns [value, count] pairs, most frequent first.
-const top = key => Object.entries(posts.reduce((all, p) => (p[key] && (all[p[key]] = (all[p[key]] || 0) + 1), all), {}))
+const ranked = key => Object.entries(posts.reduce((all, p) => (p[key] && (all[p[key]] = (all[p[key]] || 0) + 1), all), {}))
   .sort((a, b) => b[1] - a[1]).slice(0, 5);
 
+const empty = text => el("div", { className: "box soft", textContent: text });
+function go(next) { view = next; group = ""; $("search").value = ""; render(); scrollTo(0, 0); if (next === "explore") $("search").focus(); }
+async function send(input) {
+  const body = input.value.trim();
+  if (body) await run(db.from("messages").insert({ recipient: peer.id, recipient_name: peer.name, body }));
+}
+function inbox() {
+  if (!db || !user) return [empty(db ? "Join to send messages." : "Messages need Supabase connected.")];
+  const other = m => m.sender === user.id ? { id: m.recipient, name: m.recipient_name } : { id: m.sender, name: m.sender_name };
+  if (!peer) {
+    const chats = new Map(messages.map(m => [other(m).id, { ...other(m), last: m.body }]));
+    return chats.size ? [...chats.values()].map(c => el("button", { className: "box item", onclick: () => { peer = c; render(); } },
+      avatar(c.name), el("b", { textContent: c.name }), el("small", { textContent: c.last })))
+      : [empty("No chats yet. Tap Message on someone's post to start one.")];
+  }
+  const input = el("input", { placeholder: "Message " + peer.name, maxLength: 1000 });
+  input.onkeydown = e => { if (e.key === "Enter") send(input); };
+  return [el("button", { textContent: "Back to chats", onclick: () => { peer = null; render(); } }),
+    el("div", { className: "box chat" }, el("h2", { textContent: peer.name }),
+      ...messages.filter(m => other(m).id === peer.id).map(m => el("p", { textContent: m.body, className: m.sender === user.id ? "mine" : "" })),
+      el("div", { className: "row reply" }, input, el("button", { className: "primary", textContent: "Send", onclick: () => send(input) })))];
+}
+function alerts() {
+  const list = posts.filter(p => user && (p.user_id || "me") === user.id).flatMap(p => {
+    const others = p.likes.filter(l => l.user_id !== user.id).length;
+    return [others && `${others} liked your post: ${p.body.slice(0, 40)}`,
+      ...p.comments.filter(c => db ? c.user_id !== user.id : false).map(c => `${c.author} replied: ${c.body.slice(0, 60)}`)].filter(Boolean);
+  });
+  return list.length ? list.map(empty) : [empty("No notifications yet. Likes and replies on your posts appear here.")];
+}
 function render() {
   const q = $("search").value.trim().toLowerCase().replace("$", "");
-  const shown = posts.filter(p => `${p.body} ${p.ticker} ${p.author}`.toLowerCase().includes(q)
-    && (view !== "saved" || saved.includes(p.id))
-    && (view !== "mine" || (user && (p.user_id || "me") === user.id)));
-  $("feed").replaceChildren(...shown.map(card));
-  if (!shown.length) $("feed").textContent = q || view !== "home" ? "Nothing here yet." : "No posts yet. Share the first idea.";
-  $("trending").replaceChildren(...top("ticker").map(([t, n]) =>
+  const shown = posts.filter(p => {
+    const text = `${p.body} ${p.ticker} ${p.author}`.toLowerCase();
+    return text.includes(q) && (!group || new RegExp(group).test(text))
+      && (view !== "saved" || saved.includes(p.id)) && (view !== "mine" || (user && (p.user_id || "me") === user.id));
+  });
+  let items = shown.length ? shown.map(card) : [empty(view === "home" && !q && !group ? "No posts yet. Share the first idea." : "Nothing here yet.")];
+  if (view === "messages") items = inbox();
+  if (view === "alerts") items = alerts();
+  if (view === "groups") items = TOPICS.map(([i, label, words]) => button(i, label + " community", () => { view = "home"; group = words; render(); }, "box item"));
+  $("title").textContent = { home: "Home", explore: "Explore", saved: "Bookmarks", mine: user?.name || "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
+  $("composer").hidden = $("topics").hidden = view !== "home";
+  $("feed").replaceChildren(...items);
+  $("trending").replaceChildren(...ranked("ticker").map(([t, n]) =>
     el("button", { onclick: () => find(t) }, el("b", { textContent: "$" + t }), el("small", { textContent: n + " posts" }))));
-  $("people").replaceChildren(...top("author").map(([name, n]) =>
+  $("people").replaceChildren(...ranked("author").map(([name, n]) =>
     el("button", { onclick: () => find(name) }, avatar(name), el("b", { textContent: name }), el("small", { textContent: n + " posts" }))));
   $("account").replaceChildren(user ? avatar(user.name) : el("button", { textContent: "Join", className: "primary", onclick: needUser }));
   $("joinNow").parentElement.hidden = !!user;
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
 }
 
-[["📊", "Market", "market"], ["💡", "Tips", "tip"], ["🥇", "Gold", "gold"], ["₿", "Crypto", "btc"], ["🤖", "AI", "ai "], ["🧘", "Mindset", "patience"]]
-  .forEach(([icon, label, word]) => $("topics").append(el("button", { onclick: () => find(word) }, el("i", { textContent: icon }), label)));
+TOPICS.forEach(([i, label, words]) => $("topics").append(button(i, label, () => { group = group === words ? "" : words; render(); })));
+document.querySelectorAll("[data-icon]").forEach(e => e.prepend(icon(e.dataset.icon)));
 
 async function upload(file) {
   if (file.size > 5 * 1024 * 1024) throw new Error("Choose a photo under 5 MB.");
@@ -158,10 +211,7 @@ $("close").onclick = () => $("auth").close();
 $("joinNow").onclick = needUser;
 $("search").oninput = render;
 $("create").onclick = () => { $("body").scrollIntoView({ block: "center" }); $("body").focus(); };
-document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
-  view = b.dataset.view; $("search").value = ""; render();
-  if (view === "explore") $("search").focus();
-});
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { peer = null; go(b.dataset.view); });
 const setTheme = t => document.documentElement.dataset.theme = t;
 setTheme(read("tt-theme", "light"));
 $("theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setTheme(t); write("tt-theme", t); };
