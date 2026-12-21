@@ -57,9 +57,13 @@
 </dialog>
 <dialog id="edit">
   <h2>Edit profile</h2>
+  <label>Cover photo <input id="cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
   <label>Profile picture <input id="pic" type="file" accept="image/jpeg,image/png,image/webp"></label>
+  <input id="p-name" placeholder="Name" maxlength="40" aria-label="Name">
   <input id="username" placeholder="Username" maxlength="20" aria-label="Username">
   <textarea id="bio" maxlength="160" rows="3" placeholder="Bio" aria-label="Bio"></textarea>
+  <input id="p-job" placeholder="What you do, e.g. FX trader" maxlength="40" aria-label="What you do">
+  <input id="p-link" type="url" placeholder="Link (https://)" maxlength="100" aria-label="Link">
   <p id="editMsg" role="alert"></p>
   <div class="row"><button id="save" class="primary">Save profile</button><button id="cancel">Cancel</button></div>
 </dialog>

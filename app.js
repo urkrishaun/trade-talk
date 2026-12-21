@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const { SUPABASE_URL: URL_, SUPABASE_KEY: KEY } = window.CONFIG;
 const db = URL_ && KEY ? supabase.createClient(URL_, KEY) : null;
 let user = db ? null : { id: "me", name: "You" };
-let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {};
+let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {}, follows = [], who = null, tab = "Posts";
 const ICONS = {
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", explore: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   bell: "M6 9a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4", chat: "M4 4h16v12H9l-5 4z",
@@ -23,12 +23,13 @@ let saved = read("tt-saved", []);
 const saveDemo = () => { if (!db) write("tradetalk", posts); render(); };
 
 async function load() {
-  if (!db) { posts = read("tradetalk", []); profiles = read("tt-profiles", {}); }
+  if (!db) { posts = read("tradetalk", []); profiles = read("tt-profiles", {}); follows = read("tt-follows", []); }
   else {
     const { data, error } = await db.from("posts").select("*, likes(user_id), comments(*)")
       .order("created_at", { ascending: false }).limit(100);
     if (error) return $("notice").textContent = "Could not load posts: " + error.message;
     posts = data;
+    follows = (await db.from("follows").select("*")).data || [];
     const people = await db.from("profiles").select("*");
     profiles = Object.fromEntries((people.data || []).map(x => [x.id, x]));
     messages = user ? (await db.from("messages").select("*").order("id")).data || [] : [];
@@ -105,9 +106,10 @@ function card(p) {
   input.onkeydown = e => { if (e.key === "Enter") comment(p, input); };
   const action = (name, text, onclick, on) => button(name, text, onclick, on ? "on" : "");
   return el("article", {},
-    el("div", { className: "row" }, face(p.user_id || "me", p.author),
-      el("div", {}, el("div", { className: "who", textContent: nameOf(p.user_id || "me", p.author) }),
-        el("time", { textContent: new Date(p.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) })),
+    el("div", { className: "row" },
+      el("button", { className: "author", onclick: () => openProfile(p.user_id || "me", p.author) }, face(p.user_id || "me", p.author),
+        el("span", {}, el("span", { className: "who", textContent: nameOf(p.user_id || "me", p.author) }),
+          el("time", { textContent: new Date(p.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) }))),
       p.ticker && el("span", { textContent: "$" + p.ticker }),
       p.mood && el("span", { className: p.mood, textContent: p.mood === "bull" ? "Bullish" : "Bearish" })),
     el("p", { textContent: p.body }),
@@ -172,9 +174,10 @@ function render() {
   if (view === "messages") items = inbox();
   if (view === "alerts") items = alerts();
   if (view === "groups") items = TOPICS.map(([i, label, words]) => button(i, label + " community", () => { view = "home"; group = words; render(); }, "box item"));
-  $("title").textContent = { home: "Home", explore: "Explore", post: "Post", saved: "Bookmarks", mine: "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
+  $("title").textContent = { home: "Home", explore: "Explore", post: "Post", user: "Profile", saved: "Bookmarks", mine: "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
   $("composer").hidden = $("topics").hidden = view !== "home";
-  if (view === "mine") items = [profileBox(), ...items];
+  if (view === "mine") items = user ? profilePage(user.id, user.name) : [button("user", "Sign in to see your profile", openAccount, "primary")];
+  if (view === "user") items = [el("button", { textContent: "Back", onclick: () => go("home") }), ...profilePage(who.id, who.name)];
   $("feed").replaceChildren(...items);
   $("trending").replaceChildren(...ranked("ticker").map(([t, n]) =>
     el("button", { onclick: () => find(t) }, el("b", { textContent: "$" + t }), el("small", { textContent: n + " posts" }))));
@@ -249,20 +252,45 @@ $("signup").onclick = () => authenticate(true);
 $("signout").onclick = signOut;
 $("password").onkeydown = e => { if (e.key === "Enter") authenticate(false); };
 $("close").onclick = () => $("auth").close();
-function profileBox() {
-  const mine = user && profiles[user.id];
-  return el("div", { className: "box profile" },
-    user ? face(user.id, user.name) : null,
-    el("h2", { textContent: user ? nameOf(user.id, user.name) : "Not signed in" }),
-    el("p", { textContent: mine?.bio || "" }),
-    el("p", { className: "soft", textContent: user?.email || "" }),
-    el("div", { className: "row" },
-      user && button("user", "Edit profile", editProfile, "primary"),
-      db && button("user", user?.email ? "Account" : "Sign in with email", openAccount),
-      db && user && button("share", "Sign out", signOut)));
+function openProfile(id, name) { who = { id, name }; tab = "Posts"; view = "user"; render(); scrollTo(0, 0); }
+function follow(id) {
+  if (needUser()) return;
+  const mine = follows.some(f => f.follower === user.id && f.following === id);
+  if (db) return run(mine ? db.from("follows").delete().match({ follower: user.id, following: id }) : db.from("follows").insert({ following: id }));
+  follows = mine ? follows.filter(f => f.following !== id) : [...follows, { follower: user.id, following: id }];
+  write("tt-follows", follows); render();
+}
+function profilePage(id, fallback) {
+  const info = profiles[id] || {}, own = user?.id === id;
+  const theirs = posts.filter(p => (p.user_id || "me") === id);
+  const name = info.name || (own ? user.name : fallback);
+  const cover = el("div", { className: "cover" }, info.cover && el("img", { src: info.cover, alt: "" }));
+  const stat = (number, label) => el("span", {}, el("b", { textContent: number }), " " + label);
+  const followed = follows.some(f => f.follower === user?.id && f.following === id);
+  const shareProfile = () => share({ author: name, body: "profile " + location.origin + location.pathname + "#u=" + id });
+  const lists = { Posts: theirs, Replies: posts.filter(p => p.comments.some(c => db ? c.user_id === id : c.author === user?.name)),
+    Media: theirs.filter(hasMedia), Likes: posts.filter(p => p.likes.some(l => l.user_id === id)) };
+  const list = lists[tab];
+  return [el("div", { className: "box profile" }, cover, face(id, name),
+    el("h2", { textContent: name }),
+    el("div", { className: "soft", textContent: info.username ? "@" + info.username : "" }),
+    el("p", { textContent: info.bio || "" }),
+    el("div", { className: "row soft" },
+      info.job && el("span", { textContent: info.job }),
+      info.link?.startsWith("https://") && el("a", { href: info.link, textContent: info.link.slice(8), target: "_blank", rel: "noopener noreferrer" }),
+      info.joined && el("span", { textContent: "Joined " + new Date(info.joined).toLocaleDateString([], { month: "long", year: "numeric" }) })),
+    el("div", { className: "row" }, stat(follows.filter(f => f.follower === id).length, "Following"), stat(follows.filter(f => f.following === id).length, "Followers")),
+    el("div", { className: "row pair" }, ...(own
+      ? [button("share", "Share", shareProfile), button("user", "Edit profile", editProfile)]
+      : [button("chat", "Message", () => { if (needUser()) return; if (!db) { $("notice").textContent = "Messages need Supabase connected."; return; } peer = { id, name }; go("messages"); }),
+         button(followed ? "user" : "plus", followed ? "Following" : "Follow", () => follow(id), followed ? "" : "primary")])),
+    own && db && el("div", { className: "row pair" }, button("user", "Account", openAccount), button("share", "Sign out", signOut))),
+    el("div", { className: "tabs" }, ...Object.keys(lists).map(t => el("button", { textContent: t, className: t === tab ? "on" : "", onclick: () => { tab = t; render(); } }))),
+    ...(list.length ? list.map(card) : [empty("Nothing here yet.")])];
 }
 function editProfile() {
   const mine = profiles[user.id] || {};
+  ["name", "job", "link"].forEach(k => $("p-" + k).value = mine[k] || ""); $("cover").value = "";
   $("username").value = mine.username || ""; $("bio").value = mine.bio || "";
   $("pic").value = ""; $("editMsg").textContent = "";
   $("edit").showModal();
@@ -275,13 +303,17 @@ $("save").onclick = async () => {
   if (file && !file.type.startsWith("image/")) return fail("Choose an image.");
   $("save").disabled = true;
   try {
-    const profile = { id: user.id, username, bio: $("bio").value.trim(), avatar: file ? await upload(file) : profiles[user.id]?.avatar || "" };
+    const banner = $("cover").files[0], link = $("p-link").value.trim();
+    if (link && !link.startsWith("https://")) return fail("The link must start with https://");
+    const profile = { ...profiles[user.id], id: user.id, username, name: $("p-name").value.trim(), job: $("p-job").value.trim(), link,
+      cover: banner ? await upload(banner) : profiles[user.id]?.cover || "", bio: $("bio").value.trim(), avatar: file ? await upload(file) : profiles[user.id]?.avatar || "" };
     if (db) {
       const { error } = await db.from("profiles").upsert(profile);
       if (error) return fail(error.code === "23505" ? "That username is taken." : error.message);
     }
     profiles[user.id] = profile;
     if (!db) write("tt-profiles", profiles);
+    else await load();
     $("edit").close(); $("save").disabled = false; render();
   } catch (e) { fail(e.message); }
 };
@@ -297,6 +329,7 @@ if (db) db.auth.onAuthStateChange((_, s) => {
   peer = null; messages = [];
   render(); setTimeout(load);
 });
+if (location.hash.startsWith("#u=")) { who = { id: location.hash.slice(3), name: "Trader" }; view = "user"; }
 load();
 
 // Live count of devices that have the app open and visible.
