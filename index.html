@@ -45,11 +45,15 @@
   </main>
 </div>
 <dialog id="auth">
-  <h2>Choose your name</h2>
-  <input id="name" placeholder="Display name" maxlength="30" aria-label="Display name">
-  <p class="soft">Your account stays in this browser. Clearing browser data or switching devices means starting a new one.</p>
+  <h2 id="authTitle">Sign in</h2>
+  <div id="fields">
+    <input id="name" placeholder="Display name (new accounts)" maxlength="30" aria-label="Display name">
+    <input id="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email">
+    <input id="password" type="password" placeholder="Password" aria-label="Password">
+    <div class="row"><button id="signin" class="primary">Sign in</button><button id="signup">Create account</button></div>
+  </div>
   <p id="authMsg" role="alert"></p>
-  <div class="row"><button id="join" class="primary">Join</button><button id="close">Cancel</button></div>
+  <div class="row"><button id="signout">Sign out</button><button id="close">Close</button></div>
 </dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>onerror = m => document.getElementById("notice").textContent = "App error: " + m;</script>

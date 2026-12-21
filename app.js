@@ -39,7 +39,7 @@ async function run(query) {
   await load();
   return !error;
 }
-const needUser = () => { if (user) return false; $("auth").showModal(); return true; };
+const needUser = () => { if (user) return false; openAccount(); return true; };
 
 // textContent only, so user text can never run as code.
 function el(tag, props = {}, ...kids) {
@@ -156,12 +156,14 @@ function render() {
   if (view === "groups") items = TOPICS.map(([i, label, words]) => button(i, label + " community", () => { view = "home"; group = words; render(); }, "box item"));
   $("title").textContent = { home: "Home", explore: "Explore", saved: "Bookmarks", mine: user?.name || "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
   $("composer").hidden = $("topics").hidden = view !== "home";
+  if (view === "mine") items = [profileBox(), ...items];
   $("feed").replaceChildren(...items);
   $("trending").replaceChildren(...ranked("ticker").map(([t, n]) =>
     el("button", { onclick: () => find(t) }, el("b", { textContent: "$" + t }), el("small", { textContent: n + " posts" }))));
   $("people").replaceChildren(...ranked("author").map(([name, n]) =>
     el("button", { onclick: () => find(name) }, avatar(name), el("b", { textContent: name }), el("small", { textContent: n + " posts" }))));
-  $("account").replaceChildren(user ? avatar(user.name) : el("button", { textContent: "Join", className: "primary", onclick: needUser }));
+  const me = el("button", { className: "me", onclick: openAccount, ariaLabel: "Account" }, user && db ? avatar(user.name) : icon("user"));
+  $("account").replaceChildren(me);
   $("joinNow").parentElement.hidden = !!user;
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
 }
@@ -196,19 +198,49 @@ $("post").onclick = async () => {
   $("post").disabled = false;
 };
 
-async function join() {
-  const name = $("name").value.trim();
-  if (!name) return $("authMsg").textContent = "Enter a display name.";
-  $("join").disabled = true;
-  const { error } = await db.auth.signInAnonymously({ options: { data: { name } } });
-  $("join").disabled = false;
-  if (error) return $("authMsg").textContent = error.message;
+const say = text => $("authMsg").textContent = text;
+function openAccount() {
+  const member = user && user.email;
+  $("authTitle").textContent = member ? "Your account" : "Sign in to Trade Talk";
+  say(!db ? "Sign-in is off: config.js has no Supabase URL and key yet." : member ? "Signed in as " + user.email
+    : user ? "You are a guest. Create an account to keep your posts." : "");
+  $("fields").hidden = !db || !!member;
+  $("signout").hidden = !db || !user;
+  $("auth").showModal();
+}
+async function authenticate(isNew) {
+  const name = $("name").value.trim() || user?.name, email = $("email").value.trim(), password = $("password").value;
+  if (!email || password.length < 6) return say("Enter your email and a password of 6+ characters.");
+  if (isNew && !name) return say("Enter a display name.");
+  const details = { email, password };
+  const { data, error } = !isNew ? await db.auth.signInWithPassword(details)
+    : user ? await db.auth.updateUser({ ...details, data: { name } })
+    : await db.auth.signUp({ ...details, options: { data: { name } } });
+  if (error) return say(error.message);
+  if (isNew && !(data.session || data.user?.email)) return say("Check your email to confirm your account.");
+  $("password").value = "";
   $("auth").close();
 }
-$("join").onclick = join;
-$("name").onkeydown = e => { if (e.key === "Enter") join(); };
+async function signOut() {
+  if (!user.email && !confirm("Guest accounts can't be recovered after signing out. Continue?")) return;
+  const { error } = await db.auth.signOut();
+  if (error) return say(error.message);
+  $("auth").close();
+}
+$("signin").onclick = () => authenticate(false);
+$("signup").onclick = () => authenticate(true);
+$("signout").onclick = signOut;
+$("password").onkeydown = e => { if (e.key === "Enter") authenticate(false); };
 $("close").onclick = () => $("auth").close();
-$("joinNow").onclick = needUser;
+function profileBox() {
+  return el("div", { className: "box" },
+    el("h2", { textContent: user?.name || "Not signed in" }),
+    el("p", { className: "soft", textContent: user?.email || (user && db ? "Guest account" : "") }),
+    el("div", { className: "row" },
+      button("user", user?.email ? "Account" : "Sign in with email", openAccount, "primary"),
+      db && user && button("share", "Sign out", signOut)));
+}
+$("joinNow").onclick = openAccount;
 $("search").oninput = render;
 $("create").onclick = () => { $("body").scrollIntoView({ block: "center" }); $("body").focus(); };
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { peer = null; go(b.dataset.view); });
@@ -216,5 +248,9 @@ const setTheme = t => document.documentElement.dataset.theme = t;
 setTheme(read("tt-theme", "light"));
 $("theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setTheme(t); write("tt-theme", t); };
 
-if (db) db.auth.onAuthStateChange((_, s) => { user = s ? { id: s.user.id, name: s.user.user_metadata.name } : null; render(); });
+if (db) db.auth.onAuthStateChange((_, s) => {
+  user = s ? { id: s.user.id, name: s.user.user_metadata.name, email: s.user.email } : null;
+  peer = null; messages = [];
+  render(); setTimeout(load);
+});
 load();
