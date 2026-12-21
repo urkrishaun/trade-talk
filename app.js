@@ -221,7 +221,10 @@ function render() {
   if (view === "messages") items = inbox();
   if (view === "alerts") items = alerts();
   if (view === "groups") items = TOPICS.map(([i, label, words]) => button(i, label + " community", () => { view = "home"; group = words; render(); }, "box item"));
-  $("title").textContent = { home: "Home", explore: "Explore", post: "Post", user: "Profile", saved: "Bookmarks", mine: "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
+  if (view === "markets") items = [];
+  document.body.dataset.view = view;
+  setTimeout(watchlist);
+  $("title").textContent = { markets: "Markets", home: "Home", explore: "Explore", post: "Post", user: "Profile", saved: "Bookmarks", mine: "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
   $("composer").hidden = $("topics").hidden = view !== "home";
   if (view === "mine") items = user ? profilePage(user.id, user.name) : [button("user", "Sign in to see your profile", openAccount, "primary")];
   if (view === "user") items = [el("button", { textContent: "Back", onclick: () => go("home") }), ...profilePage(who.id, who.name)];
@@ -369,7 +372,7 @@ $("menu").onclick = () => $("drawer").showModal();
 $("drawer").onclick = e => { if (e.target === $("drawer")) $("drawer").close(); };
 const setTheme = t => document.documentElement.dataset.theme = t;
 setTheme(read("tt-theme", "light"));
-$("theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setTheme(t); write("tt-theme", t); };
+$("theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setTheme(t); write("tt-theme", t); watchlist(); };
 
 if (db) db.auth.onAuthStateChange((_, s) => {
   user = s ? { id: s.user.id, name: s.user.user_metadata.name, email: s.user.email } : null;
@@ -415,3 +418,24 @@ document.addEventListener("visibilitychange", async () => {
   if (document.hidden || typing) return;
   try { const first = await started; if (first && first !== await version()) location.reload(); } catch { /* offline */ }
 });
+
+// Live prices from TradingView's free Market Overview widget.
+const MARKETS = {
+  Forex: ["FX", "EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURGBP EURJPY GBPJPY EURAUD EURCHF EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDJPY AUDCAD AUDCHF AUDNZD CADJPY CADCHF CHFJPY NZDJPY NZDCAD NZDCHF"],
+  Crypto: ["BINANCE", "BTCUSDT ETHUSDT BNBUSDT SOLUSDT XRPUSDT ADAUSDT DOGEUSDT TRXUSDT AVAXUSDT LINKUSDT DOTUSDT LTCUSDT BCHUSDT SHIBUSDT UNIUSDT ATOMUSDT XLMUSDT NEARUSDT APTUSDT SUIUSDT ARBUSDT OPUSDT PEPEUSDT TONUSDT"],
+  Indices: ["FOREXCOM", "SPXUSD NSXUSD DJI", "INDEX:DEU40 FOREXCOM:UKXGBP INDEX:NKY INDEX:HSI INDEX:CAC40 INDEX:SX5E OANDA:AU200AUD TVC:DXY TVC:VIX"],
+  Commodities: ["OANDA", "XAUUSD XAGUSD XPTUSD XPDUSD XCUUSD WTICOUSD BCOUSD NATGASUSD CORNUSD WHEATUSD SOYBNUSD SUGARUSD"]
+};
+let shownTheme = "";
+function watchlist() {
+  const box = $("market"), theme = document.documentElement.dataset.theme || "light";
+  if (!box.offsetParent || shownTheme === theme) return;
+  shownTheme = theme;
+  const tabs = Object.entries(MARKETS).map(([title, [exchange, list, extra]]) => ({ title,
+    symbols: [...list.split(" ").map(x => ({ s: exchange + ":" + x })), ...(extra ? extra.split(" ").map(x => ({ s: x })) : [])] }));
+  const script = el("script", { src: "https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js", async: true,
+    textContent: JSON.stringify({ colorTheme: theme, dateRange: "1D", showChart: true, showSymbolLogo: true, isTransparent: true,
+      width: "100%", height: "100%", locale: "en", tabs }) });
+  box.replaceChildren(el("div", { className: "tradingview-widget-container__widget" }), script);
+}
+addEventListener("resize", watchlist);
