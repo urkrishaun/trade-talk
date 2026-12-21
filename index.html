@@ -8,19 +8,30 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<button id="menu" aria-label="Open menu">☰</button>
+<dialog id="drawer"><div>
+<div class="logo">Trade<b>Talk</b></div>
+<button data-view="home" data-icon="home" aria-label="Home"><span>Home</span></button>
+<button data-view="explore" data-icon="explore" aria-label="Explore"><span>Explore</span></button>
+<button data-view="alerts" data-icon="bell" aria-label="Activity"><span>Activity</span></button>
+<button data-view="messages" data-icon="chat" aria-label="Messages"><span>Messages</span></button>
+<button data-view="saved" data-icon="saved" aria-label="Bookmarks"><span>Bookmarks</span></button>
+<button data-view="groups" data-icon="group" aria-label="Communities"><span>Communities</span></button>
+<button data-view="mine" data-icon="user" aria-label="Profile"><span>Profile</span></button>
+<button class="new primary" data-icon="plus"><span>Create Post</span></button>
+<button id="theme" data-icon="moon"><span>Light / dark</span></button>
+<small class="online">– online</small>
+</div></dialog>
 <nav>
-  <div class="logo">Trade<b>Talk</b></div>
-  <button data-view="home" data-icon="home" aria-label="Home"><span>Home</span></button>
-  <button data-view="explore" data-icon="explore" aria-label="Explore"><span>Explore</span></button>
-  <button data-view="alerts" data-icon="bell" aria-label="Activity"><span>Activity</span></button>
-  <button data-view="messages" data-icon="chat" aria-label="Messages"><span>Messages</span></button>
-  <button data-view="saved" data-icon="saved" aria-label="Bookmarks"><span>Bookmarks</span></button>
-  <button data-view="groups" data-icon="group" aria-label="Communities"><span>Communities</span></button>
-  <button data-view="mine" data-icon="user" aria-label="Profile"><span>Profile</span></button>
-  <button id="create" class="primary" data-icon="plus" aria-label="Create post"><span>Create Post</span></button>
+<button data-view="home" data-icon="home" aria-label="Home"><span>Home</span></button>
+<button data-view="explore" data-icon="explore" aria-label="Explore"><span>Explore</span></button>
+<button data-view="alerts" data-icon="bell" aria-label="Activity"><span>Activity</span></button>
+<button data-view="messages" data-icon="chat" aria-label="Messages"><span>Messages</span></button>
+<button data-view="mine" data-icon="user" aria-label="Profile"><span>Profile</span></button>
+<button class="new primary" data-icon="plus" aria-label="Create post"></button>
 </nav>
 <div id="page">
-  <header><strong class="brand">TradeTalk</strong><span class="online">– online</span><button class="mob" data-view="saved" data-icon="saved" aria-label="Bookmarks"></button><button class="mob" data-view="groups" data-icon="group" aria-label="Communities"></button><button id="theme" data-icon="moon" aria-label="Light or dark mode"></button><div id="account"></div></header>
+  
   <p id="notice" role="status"></p>
   <main>
     <section>
@@ -37,11 +48,7 @@
       <div id="topics"></div>
       <div id="feed"></div>
     </section>
-    <aside>
-      <div class="box"><h2>Trending Now</h2><div id="trending"></div></div>
-      <div class="box"><h2>Active now</h2><b class="online">– online</b></div>
-      <div class="banner"><h2>Join Trade Talk</h2><p>Build your trading journey with a like-minded community.</p><button id="joinNow">Join Now</button></div>
-    </aside>
+    
   </main>
 </div>
 <dialog id="auth">
