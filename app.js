@@ -198,6 +198,15 @@ function alerts() {
   });
   return list.length ? list.map(empty) : [empty("No notifications yet. Likes and replies on your posts appear here.")];
 }
+function badge() {
+  const seen = read("tt-seen", {});
+  const count = user ? messages.filter(m => m.recipient === user.id && m.id > (seen[m.sender] || 0)).length : 0;
+  document.querySelectorAll("[data-view=messages]").forEach(b => {
+    if (count) b.dataset.badge = count > 9 ? "9+" : count;
+    else delete b.dataset.badge;
+  });
+  document.title = (count ? `(${count > 9 ? "9+" : count}) ` : "") + "Trade Talk";
+}
 function render() {
   const q = query.toLowerCase().replace("$", "");
   const shown = posts.filter(p => {
@@ -219,6 +228,7 @@ function render() {
   $("feed").replaceChildren(...items);
   document.body.classList.toggle("chatting", view === "messages" && !!peer);
   document.querySelector("nav [data-view=mine] > :first-child:not(span:last-child)")?.replaceWith(user ? face(user.id, user.name) : icon("user"));
+  badge();
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
 }
 
@@ -384,11 +394,13 @@ if (db) {
   document.addEventListener("visibilitychange", () => document.hidden ? room.untrack() : announce());
   // Check for new messages, keeping anything half typed.
   setInterval(async () => {
-    if (view !== "messages" || !user || document.hidden) return;
+    if (!user) return;
     const { data } = await db.from("messages").select("*").order("id");
     if (!data || data.length === messages.length) return;
     const draft = $("draft"), text = draft?.value, typing = draft && document.activeElement === draft;
-    messages = data; render();
+    messages = data;
+    if (view !== "messages") return badge();
+    render();
     if (draft && $("draft")) { $("draft").value = text; if (typing) $("draft").focus(); scrollTo(0, document.body.scrollHeight); }
   }, 4000);
 }

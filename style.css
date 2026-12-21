@@ -120,3 +120,12 @@ body{display:block}main{display:block;max-width:640px;padding-top:64px}
 @media(max-width:700px){main{padding-top:64px}nav .primary .icon{margin:0}.chatting{padding-bottom:0}}
 .chatting #feed{display:flex;flex-direction:column;min-height:calc(100dvh - 28px)}.chatting .chat{flex:1;min-height:0}.chatting #notice:empty{display:none}
 #drawer #theme{width:auto;height:auto;border-radius:12px;padding:11px 14px;white-space:nowrap}
+nav button,#drawer button{position:relative}
+[data-badge]::after{content:attr(data-badge);position:absolute;top:3px;left:26px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#ff3040;color:#fff;font:700 .68rem/19px Inter,sans-serif;text-align:center}
+nav [data-badge]::after{left:50%}
+@media(min-width:701px){body{padding-left:250px}#menu{display:none}
+#drawer{display:block;position:fixed;inset:0 auto 0 0;width:250px;overflow:auto;border-radius:0;background:var(--card);z-index:5;animation:none;color:var(--ink)}
+main{padding-top:16px}}
+@media(max-width:700px){main{padding-top:0}
+#title{position:sticky;top:0;z-index:5;background:var(--bg);height:68px;line-height:44px;margin:0 -12px 4px;padding:12px 12px 12px 68px;font-size:1.35rem}
+#menu{top:12px}.chathead{top:0}}
