@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TradeTalk</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>TradeTalk</h1><div id="account"></div></header>
+<p id="notice" role="status"></p>
+<main>
+  <section>
+    <div id="composer">
+      <textarea id="body" maxlength="1000" rows="3" placeholder="What's your read on the market?" aria-label="Your post"></textarea>
+      <div class="row">
+        <input id="ticker" maxlength="12" placeholder="Ticker, e.g. XAUUSD" aria-label="Ticker">
+        <select id="mood" aria-label="Sentiment"><option value="">Just talking</option><option value="bull">Bullish</option><option value="bear">Bearish</option></select>
+        <input id="image" type="url" placeholder="Chart image link (https)" aria-label="Chart image link">
+        <button id="post" class="primary">Post</button>
+      </div>
+    </div>
+    <input id="search" type="search" placeholder="Search posts, tickers or traders" aria-label="Search">
+    <div id="feed"></div>
+  </section>
+  <aside><h2>Most discussed</h2><div id="trending"></div></aside>
+</main>
+<dialog id="auth">
+  <h2>Join the conversation</h2>
+  <input id="name" placeholder="Display name (new accounts)" maxlength="30" aria-label="Display name">
+  <input id="email" type="email" placeholder="Email" aria-label="Email">
+  <input id="password" type="password" placeholder="Password (6+ characters)" aria-label="Password">
+  <p id="authMsg" role="alert"></p>
+  <div class="row"><button id="signin" class="primary">Sign in</button><button id="signup">Create account</button><button id="close">Cancel</button></div>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
