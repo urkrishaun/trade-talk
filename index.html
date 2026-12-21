@@ -3,29 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TradeTalk</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<title>Trade Talk</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>TradeTalk</h1><div id="account"></div></header>
-<p id="notice" role="status"></p>
-<main>
-  <section>
-    <div id="composer">
-      <textarea id="body" maxlength="1000" rows="3" placeholder="What's your read on the market?" aria-label="Your post"></textarea>
-      <div class="row">
-        <input id="ticker" maxlength="12" placeholder="Ticker, e.g. XAUUSD" aria-label="Ticker">
-        <select id="mood" aria-label="Sentiment"><option value="">Just talking</option><option value="bull">Bullish</option><option value="bear">Bearish</option></select>
-        <input id="image" type="url" placeholder="Chart image link (https)" aria-label="Chart image link">
-        <button id="post" class="primary">Post</button>
+<nav>
+  <div class="logo">📈 Trade <b>Talk</b></div>
+  <button data-view="home">🏠 <span>Home</span></button>
+  <button data-view="explore">🔍 <span>Explore</span></button>
+  <button disabled>🔔 <span>Notifications <small>Soon</small></span></button>
+  <button disabled>💬 <span>Messages <small>Soon</small></span></button>
+  <button data-view="saved">🔖 <span>Bookmarks</span></button>
+  <button disabled>👥 <span>Communities <small>Soon</small></span></button>
+  <button data-view="mine">👤 <span>Profile</span></button>
+  <button id="create" class="primary">✏️ <span>Create Post</span></button>
+  <button id="theme">🌓 <span>Light / dark</span></button>
+</nav>
+<div id="page">
+  <header><input id="search" type="search" placeholder="Search in Trade Talk..." aria-label="Search"><div id="account"></div></header>
+  <p id="notice" role="status"></p>
+  <main>
+    <section>
+      <div class="box">
+        <textarea id="body" maxlength="1000" rows="2" placeholder="Share your thoughts about trading..." aria-label="Your post"></textarea>
+        <div class="row">
+          <input id="ticker" maxlength="12" placeholder="Ticker" aria-label="Ticker">
+          <select id="mood" aria-label="Sentiment"><option value="">Just talking</option><option value="bull">Bullish</option><option value="bear">Bearish</option></select>
+          <label class="file">🖼️ <span id="fileName">Photo</span><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label>
+          <button id="post" class="primary">Post</button>
+        </div>
       </div>
-    </div>
-    <input id="search" type="search" placeholder="Search posts, tickers or traders" aria-label="Search">
-    <div id="feed"></div>
-  </section>
-  <aside><h2>Most discussed</h2><div id="trending"></div></aside>
-</main>
+      <div id="topics"></div>
+      <div id="feed"></div>
+    </section>
+    <aside>
+      <div class="box"><h2>Trending Now 🔥</h2><div id="trending"></div></div>
+      <div class="box"><h2>Active Traders</h2><div id="people"></div></div>
+      <div class="banner"><h2>Join Trade Talk</h2><p>Build your trading journey with a like-minded community.</p><button id="joinNow">Join Now →</button></div>
+    </aside>
+  </main>
+</div>
 <dialog id="auth">
   <h2>Choose your name</h2>
   <input id="name" placeholder="Display name" maxlength="30" aria-label="Display name">
