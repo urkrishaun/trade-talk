@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const { SUPABASE_URL: URL_, SUPABASE_KEY: KEY } = window.CONFIG;
 const db = URL_ && KEY ? supabase.createClient(URL_, KEY) : null;
 let user = db ? null : { id: "me", name: "You" };
-let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {}, follows = [], who = null, tab = "Posts";
+let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {}, follows = [], who = null, tab = "Posts", online = new Set(), announce = () => {};
 const ICONS = {
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", explore: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   bell: "M6 9a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4", chat: "M4 4h16v12H9l-5 4z",
@@ -136,21 +136,44 @@ async function send(input) {
   const body = input.value.trim();
   if (body) await run(db.from("messages").insert({ recipient: peer.id, recipient_name: peer.name, body }));
 }
+const ago = date => { const m = Math.max(1, Math.round((Date.now() - new Date(date)) / 60000)); return m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+const dotted = (id, name) => el("span", { className: "dotted" + (online.has(id) ? " live" : "") }, face(id, name));
+const chatWith = (id, name) => { peer = { id, name }; render(); };
+function setNote() {
+  if (!profiles[user.id]) return editProfile();
+  const note = prompt("Your note (60 characters)", profiles[user.id].note || "");
+  if (note !== null) run(db.from("profiles").update({ note: note.slice(0, 60) }).eq("id", user.id));
+}
 function inbox() {
-  if (!db || !user) return [empty(db ? "Join to send messages." : "Messages need Supabase connected.")];
+  if (!db || !user) return [empty(db ? "Sign in to send messages." : "Messages need Supabase connected.")];
   const other = m => m.sender === user.id ? { id: m.recipient, name: m.recipient_name } : { id: m.sender, name: m.sender_name };
-  if (!peer) {
-    const chats = new Map(messages.map(m => [other(m).id, { ...other(m), last: m.body }]));
-    return chats.size ? [...chats.values()].map(c => el("button", { className: "box item", onclick: () => { peer = c; render(); } },
-      face(c.id, c.name), el("b", { textContent: c.name }), el("small", { textContent: c.last })))
-      : [empty("No chats yet. Tap Message on someone's post to start one.")];
+  const seen = read("tt-seen", {});
+  if (peer) {
+    const thread = messages.filter(m => other(m).id === peer.id);
+    if (thread.length) write("tt-seen", { ...seen, [peer.id]: thread.at(-1).id });
+    const input = el("input", { placeholder: "Message...", maxLength: 1000 });
+    input.onkeydown = e => { if (e.key === "Enter") send(input); };
+    return [el("div", { className: "row chathead" }, el("button", { textContent: "Back", onclick: () => { peer = null; render(); } }),
+      dotted(peer.id, peer.name), el("b", { textContent: nameOf(peer.id, peer.name) })),
+      el("div", { className: "chat" }, ...thread.map(m => el("p", { textContent: m.body, className: m.sender === user.id ? "mine" : "" }))),
+      el("div", { className: "row reply" }, input, el("button", { className: "primary", textContent: "Send", onclick: () => send(input) }))];
   }
-  const input = el("input", { placeholder: "Message " + peer.name, maxLength: 1000 });
-  input.onkeydown = e => { if (e.key === "Enter") send(input); };
-  return [el("button", { textContent: "Back to chats", onclick: () => { peer = null; render(); } }),
-    el("div", { className: "box chat" }, el("h2", { textContent: peer.name }),
-      ...messages.filter(m => other(m).id === peer.id).map(m => el("p", { textContent: m.body, className: m.sender === user.id ? "mine" : "" })),
-      el("div", { className: "row reply" }, input, el("button", { className: "primary", textContent: "Send", onclick: () => send(input) })))];
+  const chats = new Map(messages.map(m => [other(m).id, { ...other(m), last: m }]));
+  const people = Object.values(profiles).filter(x => x.id !== user.id);
+  const bubble = (id, name, label, onclick) => el("button", { className: "note", onclick },
+    el("small", { textContent: profiles[id]?.note || (id === user.id ? "Add note" : "") }), dotted(id, name), el("span", { textContent: label }));
+  const rows = [...chats.values()].sort((a, b) => b.last.id - a.last.id).map(c => {
+    const unread = messages.filter(m => m.sender === c.id && m.id > (seen[c.id] || 0)).length;
+    const status = unread ? (unread > 4 ? "4+" : unread) + " new" : c.last.sender === user.id ? "Sent" : c.last.body.slice(0, 30);
+    return el("button", { className: "chatrow" + (unread ? " unread" : ""), onclick: () => chatWith(c.id, c.name) }, dotted(c.id, c.name),
+      el("span", {}, el("b", { textContent: nameOf(c.id, c.name) }), el("small", { textContent: status + (c.last.created_at ? ", " + ago(c.last.created_at) : "") })));
+  });
+  const picker = el("div", { hidden: true, className: "box" }, ...people.map(x =>
+    el("button", { className: "chatrow", onclick: () => chatWith(x.id, x.name || x.username) }, dotted(x.id, x.username), el("b", { textContent: "@" + x.username }))));
+  return [el("div", { className: "row chathead" }, el("h2", { textContent: nameOf(user.id, user.name) }),
+      el("button", { className: "compose", textContent: "New message", onclick: () => picker.hidden = !picker.hidden })), picker,
+    el("div", { className: "notes" }, bubble(user.id, user.name, "Your note", setNote), ...people.map(x => bubble(x.id, x.username, x.username, () => chatWith(x.id, x.name || x.username)))),
+    ...(rows.length ? rows : [empty("No chats yet. Tap New message to start one.")])];
 }
 function alerts() {
   const list = posts.filter(p => user && (p.user_id || "me") === user.id).flatMap(p => {
@@ -183,6 +206,7 @@ function render() {
     el("button", { onclick: () => find(t) }, el("b", { textContent: "$" + t }), el("small", { textContent: n + " posts" }))));
   const me = el("button", { className: "me", onclick: openAccount, ariaLabel: "Account" }, user && db ? face(user.id, user.name) : icon("user"));
   $("account").replaceChildren(me);
+  document.querySelector("nav [data-view=mine] > :first-child:not(span:last-child)")?.replaceWith(user ? face(user.id, user.name) : icon("user"));
   $("joinNow").parentElement.hidden = !!user;
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
 }
@@ -277,6 +301,8 @@ function profilePage(id, fallback) {
     el("p", { textContent: info.bio || "" }),
     el("div", { className: "row soft" },
       info.job && el("span", { textContent: info.job }),
+      info.location && el("span", { textContent: info.location }),
+      info.birthday && el("span", { textContent: "Born " + new Date(info.birthday + "T00:00").toLocaleDateString([], { dateStyle: "long" }) }),
       info.link?.startsWith("https://") && el("a", { href: info.link, textContent: info.link.slice(8), target: "_blank", rel: "noopener noreferrer" }),
       info.joined && el("span", { textContent: "Joined " + new Date(info.joined).toLocaleDateString([], { month: "long", year: "numeric" }) })),
     el("div", { className: "row" }, stat(follows.filter(f => f.follower === id).length, "Following"), stat(follows.filter(f => f.following === id).length, "Followers")),
@@ -290,9 +316,9 @@ function profilePage(id, fallback) {
 }
 function editProfile() {
   const mine = profiles[user.id] || {};
-  ["name", "job", "link"].forEach(k => $("p-" + k).value = mine[k] || ""); $("cover").value = "";
+  ["name", "job", "link", "location", "birthday"].forEach(k => $("p-" + k).value = mine[k] || ""); $("cover").value = "";
   $("username").value = mine.username || ""; $("bio").value = mine.bio || "";
-  $("pic").value = ""; $("editMsg").textContent = "";
+  $("pic").value = ""; $("coverView").src = mine.cover || ""; $("picView").src = mine.avatar || ""; $("editMsg").textContent = "";
   $("edit").showModal();
 }
 $("cancel").onclick = () => $("edit").close();
@@ -303,9 +329,8 @@ $("save").onclick = async () => {
   if (file && !file.type.startsWith("image/")) return fail("Choose an image.");
   $("save").disabled = true;
   try {
-    const banner = $("cover").files[0], link = $("p-link").value.trim();
-    if (link && !link.startsWith("https://")) return fail("The link must start with https://");
-    const profile = { ...profiles[user.id], id: user.id, username, name: $("p-name").value.trim(), job: $("p-job").value.trim(), link,
+    const banner = $("cover").files[0], typed = $("p-link").value.trim(), link = typed && "https://" + typed.replace(/^https?:\/\//, "");
+    const profile = { ...profiles[user.id], id: user.id, username, name: $("p-name").value.trim(), job: $("p-job").value.trim(), link, location: $("p-location").value.trim(), birthday: $("p-birthday").value || null,
       cover: banner ? await upload(banner) : profiles[user.id]?.cover || "", bio: $("bio").value.trim(), avatar: file ? await upload(file) : profiles[user.id]?.avatar || "" };
     if (db) {
       const { error } = await db.from("profiles").upsert(profile);
@@ -326,7 +351,7 @@ $("theme").onclick = () => { const t = document.documentElement.dataset.theme ==
 
 if (db) db.auth.onAuthStateChange((_, s) => {
   user = s ? { id: s.user.id, name: s.user.user_metadata.name, email: s.user.email } : null;
-  peer = null; messages = [];
+  peer = null; messages = []; announce();
   render(); setTimeout(load);
 });
 if (location.hash.startsWith("#u=")) { who = { id: location.hash.slice(3), name: "Trader" }; view = "user"; }
@@ -337,8 +362,15 @@ if (db) {
   let device = read("tt-device", null);
   if (!device) write("tt-device", device = crypto.randomUUID());
   const room = db.channel("online", { config: { presence: { key: device } } });
-  const show = () => document.querySelectorAll(".online").forEach(e => e.textContent = Object.keys(room.presenceState()).length + " online");
-  room.on("presence", { event: "sync" }, show)
-    .subscribe(status => { if (status === "SUBSCRIBED" && !document.hidden) room.track({}); });
-  document.addEventListener("visibilitychange", () => document.hidden ? room.untrack() : room.track({}));
+  let joined = false;
+  announce = () => { if (joined && !document.hidden) room.track({ uid: user?.id }); };
+  room.on("presence", { event: "sync" }, () => {
+    const state = room.presenceState();
+    online = new Set(Object.values(state).flat().map(x => x.uid));
+    document.querySelectorAll(".online").forEach(e => e.textContent = Object.keys(state).length + " online");
+  }).subscribe(status => { if (status === "SUBSCRIBED") { joined = true; announce(); } });
+  document.addEventListener("visibilitychange", () => document.hidden ? room.untrack() : announce());
+  // Refresh the inbox for new messages.
+  setInterval(() => { if (view === "messages" && !peer && !document.hidden) load(); }, 10000);
 }
+for (const id of ["cover", "pic"]) $(id).onchange = () => { const f = $(id).files[0]; if (f) $(id + "View").src = URL.createObjectURL(f); };

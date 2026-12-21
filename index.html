@@ -12,7 +12,7 @@
   <div class="logo">Trade<b>Talk</b></div>
   <button data-view="home" data-icon="home" aria-label="Home"><span>Home</span></button>
   <button data-view="explore" data-icon="explore" aria-label="Explore"><span>Explore</span></button>
-  <button data-view="alerts" data-icon="bell" aria-label="Notifications"><span>Notifications</span></button>
+  <button data-view="alerts" data-icon="bell" aria-label="Activity"><span>Activity</span></button>
   <button data-view="messages" data-icon="chat" aria-label="Messages"><span>Messages</span></button>
   <button data-view="saved" data-icon="saved" aria-label="Bookmarks"><span>Bookmarks</span></button>
   <button data-view="groups" data-icon="group" aria-label="Communities"><span>Communities</span></button>
@@ -20,7 +20,7 @@
   <button id="create" class="primary" data-icon="plus" aria-label="Create post"><span>Create Post</span></button>
 </nav>
 <div id="page">
-  <header><strong class="brand">TradeTalk</strong><span class="online">– online</span><button id="theme" data-icon="moon" aria-label="Light or dark mode"></button><div id="account"></div></header>
+  <header><strong class="brand">TradeTalk</strong><span class="online">– online</span><button class="mob" data-view="saved" data-icon="saved" aria-label="Bookmarks"></button><button class="mob" data-view="groups" data-icon="group" aria-label="Communities"></button><button id="theme" data-icon="moon" aria-label="Light or dark mode"></button><div id="account"></div></header>
   <p id="notice" role="status"></p>
   <main>
     <section>
@@ -56,16 +56,17 @@
   <div class="row"><button id="signout">Sign out</button><button id="close">Close</button></div>
 </dialog>
 <dialog id="edit">
-  <h2>Edit profile</h2>
-  <label>Cover photo <input id="cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
-  <label>Profile picture <input id="pic" type="file" accept="image/jpeg,image/png,image/webp"></label>
-  <input id="p-name" placeholder="Name" maxlength="40" aria-label="Name">
-  <input id="username" placeholder="Username" maxlength="20" aria-label="Username">
-  <textarea id="bio" maxlength="160" rows="3" placeholder="Bio" aria-label="Bio"></textarea>
-  <input id="p-job" placeholder="What you do, e.g. FX trader" maxlength="40" aria-label="What you do">
-  <input id="p-link" type="url" placeholder="Link (https://)" maxlength="100" aria-label="Link">
+  <div class="edithead"><button id="cancel">Cancel</button><h2>Edit profile</h2><button id="save">Done</button></div>
+  <label class="cover"><img id="coverView" alt=""><span>Change cover</span><input id="cover" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+  <label class="picker"><img id="picView" alt=""><span>Photo</span><input id="pic" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
   <p id="editMsg" role="alert"></p>
-  <div class="row"><button id="save" class="primary">Save profile</button><button id="cancel">Cancel</button></div>
+  <label class="field"><b>Name</b><input id="p-name" placeholder="Add your name" maxlength="40"></label>
+  <label class="field"><b>Username</b><input id="username" placeholder="username" maxlength="20"></label>
+  <label class="field"><b>Bio</b><textarea id="bio" maxlength="160" rows="3" placeholder="Add a bio"></textarea></label>
+  <label class="field"><b>Location</b><input id="p-location" placeholder="Add your location" maxlength="40"></label>
+  <label class="field"><b>Website</b><input id="p-link" placeholder="Add your website" maxlength="90"></label>
+  <label class="field"><b>Date of birth</b><input id="p-birthday" type="date"></label>
+  <label class="field"><b>Work</b><input id="p-job" placeholder="Add a work experience" maxlength="40"></label>
 </dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>onerror = m => document.getElementById("notice").textContent = "App error: " + m;</script>
