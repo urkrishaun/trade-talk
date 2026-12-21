@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const { SUPABASE_URL: URL_, SUPABASE_KEY: KEY } = window.CONFIG;
 const db = URL_ && KEY ? supabase.createClient(URL_, KEY) : null;
 let user = db ? null : { id: "me", name: "You" };
-let posts = [], view = "home", messages = [], peer = null, group = "";
+let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {};
 const ICONS = {
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", explore: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   bell: "M6 9a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4", chat: "M4 4h16v12H9l-5 4z",
@@ -23,12 +23,14 @@ let saved = read("tt-saved", []);
 const saveDemo = () => { if (!db) write("tradetalk", posts); render(); };
 
 async function load() {
-  if (!db) posts = read("tradetalk", []);
+  if (!db) { posts = read("tradetalk", []); profiles = read("tt-profiles", {}); }
   else {
     const { data, error } = await db.from("posts").select("*, likes(user_id), comments(*)")
       .order("created_at", { ascending: false }).limit(100);
     if (error) return $("notice").textContent = "Could not load posts: " + error.message;
     posts = data;
+    const people = await db.from("profiles").select("*");
+    profiles = Object.fromEntries((people.data || []).map(x => [x.id, x]));
     messages = user ? (await db.from("messages").select("*").order("id")).data || [] : [];
   }
   render();
@@ -48,8 +50,21 @@ function el(tag, props = {}, ...kids) {
   return node;
 }
 const avatar = name => el("span", { className: "avatar c" + ((name || "?").charCodeAt(0) % 4), textContent: (name || "?")[0].toUpperCase() });
+const nameOf = (id, fallback) => profiles[id]?.username ? "@" + profiles[id].username : fallback;
+const face = (id, name) => profiles[id]?.avatar ? el("img", { className: "avatar", src: profiles[id].avatar, alt: "" }) : avatar(name);
+const isVideo = url => /^data:video\/|\.(mp4|webm|quicktime)$/.test(url);
+const hasMedia = p => /^(https:|data:(image|video)\/)/.test(p.image || "");
+const media = p => !hasMedia(p) ? null : isVideo(p.image)
+  ? el("video", { src: p.image, controls: true, playsInline: true, preload: "metadata" })
+  : el("img", { src: p.image, alt: "Photo by " + p.author, loading: "lazy" });
+function tile(p) {
+  const video = isVideo(p.image);
+  return el("button", { className: "tile", ariaLabel: "Open post by " + p.author, onclick: () => { openId = p.id; view = "post"; render(); scrollTo(0, 0); } },
+    video ? el("video", { src: p.image + (p.image.startsWith("https") ? "#t=0.1" : ""), muted: true, playsInline: true, preload: "metadata" }) : el("img", { src: p.image, alt: "", loading: "lazy" }),
+    video && el("b", { textContent: "▶" }));
+}
 const button = (name, text, onclick, className = "") => el("button", { onclick, className }, icon(name), el("span", { textContent: text }));
-const find = text => { $("search").value = text; view = "home"; render(); scrollTo(0, 0); };
+const find = text => { query = text; view = "home"; render(); scrollTo(0, 0); };
 
 function like(p) {
   if (needUser()) return;
@@ -90,13 +105,13 @@ function card(p) {
   input.onkeydown = e => { if (e.key === "Enter") comment(p, input); };
   const action = (name, text, onclick, on) => button(name, text, onclick, on ? "on" : "");
   return el("article", {},
-    el("div", { className: "row" }, avatar(p.author),
-      el("div", {}, el("div", { className: "who", textContent: p.author }),
+    el("div", { className: "row" }, face(p.user_id || "me", p.author),
+      el("div", {}, el("div", { className: "who", textContent: nameOf(p.user_id || "me", p.author) }),
         el("time", { textContent: new Date(p.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) })),
       p.ticker && el("span", { textContent: "$" + p.ticker }),
       p.mood && el("span", { className: p.mood, textContent: p.mood === "bull" ? "Bullish" : "Bearish" })),
     el("p", { textContent: p.body }),
-    /^(https:|data:image\/)/.test(p.image || "") && el("img", { src: p.image, alt: "Photo shared by " + p.author, loading: "lazy" }),
+    media(p),
     el("div", { className: "row actions" },
       action("like", p.likes.length, () => like(p), p.likes.some(l => l.user_id === user?.id)),
       action("chat", p.comments.length, () => input.focus()),
@@ -105,7 +120,7 @@ function card(p) {
       db && p.user_id !== user?.id && action("user", "Message", () => { if (needUser()) return; peer = { id: p.user_id, name: p.author }; go("messages"); }),
       user?.id === (p.user_id || "me") && action("trash", "Delete", () => remove(p))),
     ...[...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
-      el("div", { className: "comment" }, el("b", { textContent: c.author + " " }), c.body)),
+      el("div", { className: "comment" }, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), c.body)),
     el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => comment(p, input) })));
 }
 
@@ -114,7 +129,7 @@ const ranked = key => Object.entries(posts.reduce((all, p) => (p[key] && (all[p[
   .sort((a, b) => b[1] - a[1]).slice(0, 5);
 
 const empty = text => el("div", { className: "box soft", textContent: text });
-function go(next) { view = next; group = ""; $("search").value = ""; render(); scrollTo(0, 0); if (next === "explore") $("search").focus(); }
+function go(next) { view = next; group = ""; query = ""; render(); scrollTo(0, 0); }
 async function send(input) {
   const body = input.value.trim();
   if (body) await run(db.from("messages").insert({ recipient: peer.id, recipient_name: peer.name, body }));
@@ -125,7 +140,7 @@ function inbox() {
   if (!peer) {
     const chats = new Map(messages.map(m => [other(m).id, { ...other(m), last: m.body }]));
     return chats.size ? [...chats.values()].map(c => el("button", { className: "box item", onclick: () => { peer = c; render(); } },
-      avatar(c.name), el("b", { textContent: c.name }), el("small", { textContent: c.last })))
+      face(c.id, c.name), el("b", { textContent: c.name }), el("small", { textContent: c.last })))
       : [empty("No chats yet. Tap Message on someone's post to start one.")];
   }
   const input = el("input", { placeholder: "Message " + peer.name, maxLength: 1000 });
@@ -144,25 +159,26 @@ function alerts() {
   return list.length ? list.map(empty) : [empty("No notifications yet. Likes and replies on your posts appear here.")];
 }
 function render() {
-  const q = $("search").value.trim().toLowerCase().replace("$", "");
+  const q = query.toLowerCase().replace("$", "");
   const shown = posts.filter(p => {
     const text = `${p.body} ${p.ticker} ${p.author}`.toLowerCase();
     return text.includes(q) && (!group || new RegExp(group).test(text))
       && (view !== "saved" || saved.includes(p.id)) && (view !== "mine" || (user && (p.user_id || "me") === user.id));
   });
   let items = shown.length ? shown.map(card) : [empty(view === "home" && !q && !group ? "No posts yet. Share the first idea." : "Nothing here yet.")];
+  if (view === "explore") { const found = posts.filter(hasMedia); items = found.length ? [el("div", { className: "grid" }, ...found.map(tile))] : [empty("No photos or videos yet.")]; }
+  if (view === "post") items = [el("button", { textContent: "Back to Explore", onclick: () => go("explore") }), ...posts.filter(p => p.id === openId).map(card)];
+  if (view === "home" && (q || group)) items.unshift(el("button", { textContent: "Show all posts", onclick: () => go("home") }));
   if (view === "messages") items = inbox();
   if (view === "alerts") items = alerts();
   if (view === "groups") items = TOPICS.map(([i, label, words]) => button(i, label + " community", () => { view = "home"; group = words; render(); }, "box item"));
-  $("title").textContent = { home: "Home", explore: "Explore", saved: "Bookmarks", mine: user?.name || "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
+  $("title").textContent = { home: "Home", explore: "Explore", post: "Post", saved: "Bookmarks", mine: "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
   $("composer").hidden = $("topics").hidden = view !== "home";
   if (view === "mine") items = [profileBox(), ...items];
   $("feed").replaceChildren(...items);
   $("trending").replaceChildren(...ranked("ticker").map(([t, n]) =>
     el("button", { onclick: () => find(t) }, el("b", { textContent: "$" + t }), el("small", { textContent: n + " posts" }))));
-  $("people").replaceChildren(...ranked("author").map(([name, n]) =>
-    el("button", { onclick: () => find(name) }, avatar(name), el("b", { textContent: name }), el("small", { textContent: n + " posts" }))));
-  const me = el("button", { className: "me", onclick: openAccount, ariaLabel: "Account" }, user && db ? avatar(user.name) : icon("user"));
+  const me = el("button", { className: "me", onclick: openAccount, ariaLabel: "Account" }, user && db ? face(user.id, user.name) : icon("user"));
   $("account").replaceChildren(me);
   $("joinNow").parentElement.hidden = !!user;
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -172,14 +188,15 @@ TOPICS.forEach(([i, label, words]) => $("topics").append(button(i, label, () => 
 document.querySelectorAll("[data-icon]").forEach(e => e.prepend(icon(e.dataset.icon)));
 
 async function upload(file) {
-  if (file.size > 5 * 1024 * 1024) throw new Error("Choose a photo under 5 MB.");
+  const video = file.type.startsWith("video/");
+  if (file.size > (video ? 50 : 5) * 1024 * 1024) throw new Error(video ? "Choose a video under 50 MB." : "Choose a photo under 5 MB.");
   if (!db) return new Promise(done => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(file); });
   const path = `${user.id}/${crypto.randomUUID()}.${file.type.split("/")[1]}`;
   const { error } = await db.storage.from("photos").upload(path, file);
   if (error) throw error;
   return db.storage.from("photos").getPublicUrl(path).data.publicUrl;
 }
-$("photo").onchange = () => $("fileName").textContent = $("photo").files[0]?.name.slice(0, 16) || "Photo";
+$("photo").onchange = () => $("fileName").textContent = $("photo").files[0]?.name.slice(0, 16) || "Photo / video";
 
 $("post").onclick = async () => {
   const body = $("body").value.trim();
@@ -233,15 +250,42 @@ $("signout").onclick = signOut;
 $("password").onkeydown = e => { if (e.key === "Enter") authenticate(false); };
 $("close").onclick = () => $("auth").close();
 function profileBox() {
-  return el("div", { className: "box" },
-    el("h2", { textContent: user?.name || "Not signed in" }),
-    el("p", { className: "soft", textContent: user?.email || (user && db ? "Guest account" : "") }),
+  const mine = user && profiles[user.id];
+  return el("div", { className: "box profile" },
+    user ? face(user.id, user.name) : null,
+    el("h2", { textContent: user ? nameOf(user.id, user.name) : "Not signed in" }),
+    el("p", { textContent: mine?.bio || "" }),
+    el("p", { className: "soft", textContent: user?.email || "" }),
     el("div", { className: "row" },
-      button("user", user?.email ? "Account" : "Sign in with email", openAccount, "primary"),
+      user && button("user", "Edit profile", editProfile, "primary"),
+      db && button("user", user?.email ? "Account" : "Sign in with email", openAccount),
       db && user && button("share", "Sign out", signOut)));
 }
+function editProfile() {
+  const mine = profiles[user.id] || {};
+  $("username").value = mine.username || ""; $("bio").value = mine.bio || "";
+  $("pic").value = ""; $("editMsg").textContent = "";
+  $("edit").showModal();
+}
+$("cancel").onclick = () => $("edit").close();
+$("save").onclick = async () => {
+  const username = $("username").value.trim().toLowerCase(), file = $("pic").files[0];
+  const fail = text => { $("editMsg").textContent = text; $("save").disabled = false; };
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) return fail("Username: 3 to 20 letters, numbers or _");
+  if (file && !file.type.startsWith("image/")) return fail("Choose an image.");
+  $("save").disabled = true;
+  try {
+    const profile = { id: user.id, username, bio: $("bio").value.trim(), avatar: file ? await upload(file) : profiles[user.id]?.avatar || "" };
+    if (db) {
+      const { error } = await db.from("profiles").upsert(profile);
+      if (error) return fail(error.code === "23505" ? "That username is taken." : error.message);
+    }
+    profiles[user.id] = profile;
+    if (!db) write("tt-profiles", profiles);
+    $("edit").close(); $("save").disabled = false; render();
+  } catch (e) { fail(e.message); }
+};
 $("joinNow").onclick = openAccount;
-$("search").oninput = render;
 $("create").onclick = () => { $("body").scrollIntoView({ block: "center" }); $("body").focus(); };
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { peer = null; go(b.dataset.view); });
 const setTheme = t => document.documentElement.dataset.theme = t;
@@ -254,3 +298,14 @@ if (db) db.auth.onAuthStateChange((_, s) => {
   render(); setTimeout(load);
 });
 load();
+
+// Live count of devices that have the app open and visible.
+if (db) {
+  let device = read("tt-device", null);
+  if (!device) write("tt-device", device = crypto.randomUUID());
+  const room = db.channel("online", { config: { presence: { key: device } } });
+  const show = () => document.querySelectorAll(".online").forEach(e => e.textContent = Object.keys(room.presenceState()).length + " online");
+  room.on("presence", { event: "sync" }, show)
+    .subscribe(status => { if (status === "SUBSCRIBED" && !document.hidden) room.track({}); });
+  document.addEventListener("visibilitychange", () => document.hidden ? room.untrack() : room.track({}));
+}

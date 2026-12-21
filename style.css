@@ -66,3 +66,12 @@ nav .primary{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bo
 aside{display:none}.actions span{font-size:.75rem}.box,article{padding:13px;border-radius:16px}}
 #search,#page,section{min-width:0}#search{width:0}
 #fields input{margin-bottom:8px}.me{width:44px;height:44px;border-radius:50%;padding:0;flex:none}
+.brand{margin-right:auto;font-size:1.2rem}.online{color:var(--bull);font-weight:700}header .online{font-size:.8rem}header .online::before{content:"● "}
+img.avatar{width:44px;height:44px;object-fit:cover;border-radius:50%}
+article video{width:100%;max-height:480px;border-radius:12px;background:#000}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.tile{position:relative;aspect-ratio:3/4;padding:0;border:0;border-radius:0;overflow:hidden}
+.tile img,.tile video{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.tile b{position:absolute;left:8px;bottom:6px;color:#fff;text-shadow:0 1px 4px #000}
+.profile{text-align:center}.profile .row{justify-content:center}.profile .avatar{width:96px;height:96px;margin:auto;font-size:2rem}
+#edit input,#edit textarea{width:100%;margin-bottom:8px;border:1px solid var(--line);border-radius:12px}
