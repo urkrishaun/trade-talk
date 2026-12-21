@@ -405,3 +405,13 @@ if (db) {
   }, 4000);
 }
 for (const id of ["cover", "pic"]) $(id).onchange = () => { const f = $(id).files[0]; if (f) $(id + "View").src = URL.createObjectURL(f); };
+
+// Reload when a new version has been deployed and the person returns to the app.
+const version = () => Promise.all(["index.html", "app.js", "style.css", "config.js"].map(file =>
+  fetch(file, { method: "HEAD", cache: "no-store" }).then(r => r.headers.get("etag")))).then(String);
+const started = version().catch(() => null);
+document.addEventListener("visibilitychange", async () => {
+  const typing = $("body").value || $("draft")?.value || document.querySelector("dialog[open]:modal");
+  if (document.hidden || typing) return;
+  try { const first = await started; if (first && first !== await version()) location.reload(); } catch { /* offline */ }
+});
