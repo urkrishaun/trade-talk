@@ -4,6 +4,7 @@ const db = URL_ && KEY ? supabase.createClient(URL_, KEY) : null;
 let user = db ? null : { id: "me", name: "You" };
 let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {}, follows = [], who = null, tab = "Posts", online = new Set(), announce = () => {};
 const ICONS = {
+  views: "M5 20V11M12 20V4M19 20v-6",
   settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6",
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", explore: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   bell: "M6 9a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4", chat: "M4 4h16v12H9l-5 4z",
@@ -106,32 +107,59 @@ async function share(p) {
   try {
     if (navigator.share) await navigator.share({ text, url: location.href });
     else { await navigator.clipboard.writeText(text + " " + location.href); $("notice").textContent = "Copied to clipboard."; }
+    return true;
   } catch { /* share cancelled */ }
 }
 
+const opened = new Set(), counted = new Set();
+let pop = { key: "", at: 0 }, shared = read("tt-shared", []), cropped = {};
+const animate = key => { pop = { key, at: Date.now() }; };
+const watcher = new IntersectionObserver(entries => entries.forEach(e => {
+  const p = posts.find(x => String(x.id) === e.target.dataset.id);
+  if (!e.isIntersecting || !user || !p || counted.has(p.id)) return;
+  counted.add(p.id);
+  if (db) return db.rpc("add_view", { p: p.id }).then(() => {});
+  const viewed = read("tt-viewed", []);
+  if (!viewed.includes(p.id)) { p.views = (p.views || 0) + 1; write("tradetalk", posts); write("tt-viewed", [...viewed, p.id]); }
+}), { threshold: 0.5 });
 function card(p) {
   const input = el("input", { placeholder: "Write a comment", maxLength: 500 });
-  input.onkeydown = e => { if (e.key === "Enter") comment(p, input); };
-  const action = (name, text, onclick, on) => button(name, text, onclick, on ? "on" : "");
-  return el("article", {},
+  input.onkeydown = e => { if (e.key === "Enter") { animate(p.id + "chat"); comment(p, input); } };
+  const act = (kind, name, text, label, on, onclick) => {
+    const b = button(name, text, onclick, `act ${kind}${on ? " on" : ""}`);
+    b.ariaLabel = b.title = label;
+    const age = Date.now() - pop.at;
+    if (pop.key === p.id + kind && age < 2000) { b.classList.add("anim"); b.style.setProperty("--d", -age + "ms"); }
+    return b;
+  };
+  const commented = !!user && p.comments.some(c => db ? c.user_id === user.id : c.author === user.name);
+  const open = opened.has(p.id);
+  const article = el("article", {},
     el("div", { className: "row" },
       el("button", { className: "author", onclick: () => openProfile(p.user_id || "me", p.author) }, face(p.user_id || "me", p.author),
         el("span", {}, el("span", { className: "who", textContent: nameOf(p.user_id || "me", p.author) }),
           el("time", { textContent: new Date(p.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) }))),
       p.ticker && el("span", { textContent: "$" + p.ticker }),
-      p.mood && el("span", { className: p.mood, textContent: p.mood === "bull" ? "Bullish" : "Bearish" })),
+      p.mood && el("span", { className: p.mood, textContent: p.mood === "bull" ? "Bullish" : "Bearish" }),
+      user?.id === (p.user_id || "me") && el("button", { className: "plain trash", ariaLabel: "Delete post", onclick: () => remove(p) }, icon("trash"))),
     el("p", { textContent: p.body }),
     media(p),
-    el("div", { className: "row actions" },
-      action("like", p.likes.length, () => like(p), p.likes.some(l => l.user_id === user?.id)),
-      action("chat", p.comments.length, () => input.focus()),
-      action("share", "Share", () => share(p)),
-      action("saved", saved.includes(p.id) ? "Saved" : "Save", () => bookmark(p), saved.includes(p.id)),
-      db && p.user_id !== user?.id && action("user", "Message", () => { if (needUser()) return; peer = { id: p.user_id, name: p.author }; go("messages"); }),
-      user?.id === (p.user_id || "me") && action("trash", "Delete", () => remove(p))),
-    ...[...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
-      el("div", { className: "comment" }, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), c.body)),
-    el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => comment(p, input) })));
+    el("div", { className: "actions" },
+      act("like", "like", p.likes.length, "Like", p.likes.some(l => l.user_id === user?.id), () => { animate(p.id + "like"); like(p); render(); }),
+      act("chat", "chat", p.comments.length, "Comments", commented, () => { animate(p.id + "chat"); open ? opened.delete(p.id) : opened.add(p.id); render(); }),
+      act("views", "views", p.views || 0, "Views", false, () => { animate(p.id + "views"); render(); }),
+      act("save", "saved", "", "Save", saved.includes(p.id), () => { animate(p.id + "save"); bookmark(p); }),
+      act("share", "share", "", "Share", shared.includes(p.id), async () => {
+        animate(p.id + "share");
+        if (await share(p) && !shared.includes(p.id)) { shared.push(p.id); write("tt-shared", shared); }
+        animate(p.id + "share"); render();
+      })),
+    ...(open ? [...[...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
+        el("div", { className: "comment" }, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), c.body)),
+      el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => { animate(p.id + "chat"); comment(p, input); } }))] : []));
+  article.dataset.id = p.id;
+  watcher.observe(article);
+  return article;
 }
 
 // Returns [value, count] pairs, most frequent first.
@@ -351,7 +379,7 @@ function profilePage(id, fallback) {
   const theirs = posts.filter(p => (p.user_id || "me") === id);
   const name = info.name || (own ? user.name : fallback);
   const cover = el("div", { className: "cover" }, info.cover && el("img", { src: info.cover, alt: "" }));
-  const stat = (number, label) => el("span", {}, el("b", { textContent: number }), " " + label);
+  const stat = (number, label) => el("button", { className: "plain stat2", onclick: () => locked || showPeople(id, label) }, el("b", { textContent: number }), " " + label);
   const link = follows.find(f => f.follower === user?.id && f.following === id), followed = !!link;
   const accepted = follows.filter(f => f.accepted !== false), locked = info.private && !own && !(link && link.accepted !== false);
   const shareProfile = () => share({ author: name, body: "profile " + location.origin + location.pathname + "#u=" + id });
@@ -380,18 +408,18 @@ function editProfile() {
   const mine = profiles[user.id] || {};
   ["name", "job", "link", "location", "birthday"].forEach(k => $("p-" + k).value = mine[k] || ""); $("cover").value = "";
   $("username").value = mine.username || ""; $("bio").value = mine.bio || "";
-  $("pic").value = ""; $("coverView").src = mine.cover || ""; $("picView").src = mine.avatar || ""; $("editMsg").textContent = "";
+  $("pic").value = ""; cropped = {}; $("coverView").src = mine.cover || ""; $("picView").src = mine.avatar || ""; $("editMsg").textContent = "";
   $("edit").showModal();
 }
 $("cancel").onclick = () => $("edit").close();
 $("save").onclick = async () => {
-  const username = $("username").value.trim().toLowerCase(), file = $("pic").files[0];
+  const username = $("username").value.trim().toLowerCase(), file = cropped.pic;
   const fail = text => { $("editMsg").textContent = text; $("save").disabled = false; };
   if (!/^[a-z0-9_]{3,20}$/.test(username)) return fail("Username: 3 to 20 letters, numbers or _");
   if (file && !file.type.startsWith("image/")) return fail("Choose an image.");
   $("save").disabled = true;
   try {
-    const banner = $("cover").files[0], typed = $("p-link").value.trim(), link = typed && "https://" + typed.replace(/^https?:\/\//, "");
+    const banner = cropped.cover, typed = $("p-link").value.trim(), link = typed && "https://" + typed.replace(/^https?:\/\//, "");
     const profile = { ...profiles[user.id], id: user.id, username, name: $("p-name").value.trim(), job: $("p-job").value.trim(), link, location: $("p-location").value.trim(), birthday: $("p-birthday").value || null,
       cover: banner ? await upload(banner) : profiles[user.id]?.cover || "", bio: $("bio").value.trim(), avatar: file ? await upload(file) : profiles[user.id]?.avatar || "" };
     if (db) {
@@ -444,7 +472,6 @@ if (db) {
     if (draft && $("draft")) { $("draft").value = text; if (typing) $("draft").focus(); scrollTo(0, document.body.scrollHeight); }
   }, 4000);
 }
-for (const id of ["cover", "pic"]) $(id).onchange = () => { const f = $(id).files[0]; if (f) $(id + "View").src = URL.createObjectURL(f); };
 
 // Reload when a new version has been deployed and the person returns to the app.
 const version = () => Promise.all(["index.html", "app.js", "style.css", "config.js"].map(file =>
@@ -554,3 +581,58 @@ function drawPicker() {
 $("find").oninput = drawPicker;
 $("done").onclick = () => $("pairs").close();
 addEventListener("resize", watchlist);
+
+function showPeople(id, label) {
+  const following = label === "Following";
+  const ids = follows.filter(f => f.accepted !== false && (following ? f.follower : f.following) === id).map(f => following ? f.following : f.follower);
+  const known = x => profiles[x]?.name || (user?.id === x && user.name) || posts.find(p => p.user_id === x)?.author || "Trader";
+  $("ptitle").textContent = label;
+  $("plist").replaceChildren(...(ids.length ? ids.map(x => el("button", { className: "chatrow", onclick: () => { $("people").close(); openProfile(x, known(x)); } },
+    face(x, known(x)), el("span", {}, el("b", { textContent: known(x) }), el("small", { textContent: profiles[x]?.username ? "@" + profiles[x].username : "" }))))
+    : [el("p", { className: "soft", textContent: following ? "Not following anyone yet." : "No followers yet." })]));
+  $("people").showModal();
+}
+$("pclose").onclick = () => $("people").close();
+// Drag and zoom to fit a profile photo or banner.
+function crop(id, file) {
+  const image = new Image(), canvas = $("canvas"), pen = canvas.getContext("2d");
+  canvas.width = id === "pic" ? 400 : 1200; canvas.height = 400;
+  canvas.className = id;
+  let x = 0, y = 0, last = null;
+  const draw = () => {
+    const scale = Math.max(canvas.width / image.width, canvas.height / image.height) * $("zoom").value;
+    const w = image.width * scale, h = image.height * scale;
+    x = Math.min(0, Math.max(canvas.width - w, x)); y = Math.min(0, Math.max(canvas.height - h, y));
+    pen.fillStyle = "#fff"; pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(image, x, y, w, h);
+  };
+  const size = () => Math.max(canvas.width / image.width, canvas.height / image.height);
+  image.onload = () => {
+    $("zoom").value = 1;
+    x = (canvas.width - image.width * size()) / 2; y = (canvas.height - image.height * size()) / 2;
+    draw(); $("crop").showModal();
+  };
+  let zoom = 1;
+  $("zoom").oninput = () => {
+    const next = +$("zoom").value, ratio = next / zoom;
+    x = canvas.width / 2 - (canvas.width / 2 - x) * ratio; y = canvas.height / 2 - (canvas.height / 2 - y) * ratio;
+    zoom = next; draw();
+  };
+  canvas.onpointerdown = e => { last = e; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointerup = canvas.onpointercancel = () => last = null;
+  canvas.onpointermove = e => {
+    if (!last) return;
+    const unit = canvas.width / canvas.clientWidth;
+    x += (e.clientX - last.clientX) * unit; y += (e.clientY - last.clientY) * unit;
+    last = e; draw();
+  };
+  $("apply").onclick = () => canvas.toBlob(blob => {
+    cropped[id] = new File([blob], id + ".jpeg", { type: "image/jpeg" });
+    $(id + "View").src = URL.createObjectURL(blob);
+    $("crop").close();
+  }, "image/jpeg", 0.9);
+  image.onerror = () => $("editMsg").textContent = "That image couldn't be opened.";
+  image.src = URL.createObjectURL(file);
+}
+$("uncrop").onclick = () => $("crop").close();
+for (const id of ["cover", "pic"]) $(id).onchange = () => { const f = $(id).files[0]; if (f) crop(id, f); $(id).value = ""; };
