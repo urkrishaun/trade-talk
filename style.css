@@ -145,3 +145,21 @@ main{display:grid;grid-template-columns:minmax(0,620px) minmax(320px,440px);gap:
 aside{display:block;position:sticky;top:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
 #market{height:calc(100dvh - 130px)}
 body[data-view=messages] aside{display:none}body[data-view=markets] main{grid-template-columns:minmax(0,900px)}body[data-view=markets] section{margin-bottom:-14px}body[data-view=markets] #feed{display:none}}
+#topics{display:none!important}
+.danger{background:#e5364f;border-color:#e5364f;color:#fff}#ask .row{justify-content:flex-end}#ask .danger:hover{background:#c92a42}
+.choice{display:flex;width:100%;justify-content:space-between;text-align:left;margin-top:8px}.choice small{display:block}.choice.on{border-color:var(--brand)}.choice i{color:var(--brand);font-style:normal}
+aside .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.whead{display:flex;align-items:center;gap:4px}.whead b{margin-right:auto}.whead button{border:0;background:none;padding:2px 9px;font-size:1.3rem}
+.wcols,.wrow{display:grid;grid-template-columns:36px minmax(0,1fr) 90px 68px;align-items:center;gap:6px;text-align:right;font-size:.85rem}
+.wcols{color:var(--soft);padding:6px 8px;grid-template-columns:minmax(0,1fr) 90px 68px}.wcols span:first-child{text-align:left}
+.wrow{width:100%;border:0;background:none;padding:7px 8px;border-radius:8px}.wrow b{text-align:left}.wrow.on{background:var(--tint)}.flat{color:var(--soft)}
+.logo2{position:relative;display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:#f5a623;color:#fff}.logo2.Index{background:#5c6bc0}.logo2.Forex,.logo2.Crypto{background:#667085}
+.logo2 em{font-style:normal;font-size:.75rem}.logo2 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--card)}
+.logo2.Forex img{width:20px;height:20px}.logo2.Forex img:last-child{inset:auto 0 0 auto}
+#wdetail small{display:block}#wdetail .row{margin-top:10px}.price{font-size:1.9rem;font-weight:700;margin-top:6px}.spark svg{width:100%;height:70px}.stat{display:flex;justify-content:space-between;font-size:.85rem}.stat span{color:var(--soft)}
+#pairs{width:min(420px,94vw);height:80dvh}#pairs .row{position:sticky;top:-16px;background:var(--card);z-index:1;padding:8px 0}#find{flex:1}
+body[data-view=markets] aside{display:flex;flex-direction:column;gap:10px}#wrows{max-height:52dvh;overflow:auto}
+@media(min-width:1200px){
+main,body[data-view=markets] main{grid-template-columns:minmax(0,600px) minmax(320px,1fr);gap:16px;padding:16px 16px 0}
+aside,body[data-view=messages] aside,body[data-view=markets] aside{display:flex;flex-direction:column;gap:12px;position:sticky;top:12px;height:calc(100dvh - 24px);padding:0;border:0;background:none}
+aside .list{flex:1;min-height:180px;display:flex;flex-direction:column}#wrows{flex:1;min-height:0;max-height:none}}

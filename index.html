@@ -23,7 +23,7 @@
 <button data-view="groups" data-icon="group" aria-label="Communities"><span>Communities</span></button>
 <button data-view="mine" data-icon="user" aria-label="Profile"><span>Profile</span></button>
 <button class="new primary" data-icon="plus"><span>Create Post</span></button>
-<button id="theme" data-icon="moon"><span>Light / dark</span></button>
+<button data-view="settings" data-icon="settings"><span>Settings</span></button>
 <small class="online">– online</small>
 </div></dialog>
 <nav>
@@ -52,7 +52,11 @@
       <div id="topics"></div>
       <div id="feed"></div>
     </section>
-    <aside><h2>Watchlist</h2><div id="market" class="tradingview-widget-container"></div><a href="https://www.tradingview.com/" target="_blank" rel="noopener nofollow">Market data by TradingView</a></aside>
+    <aside>
+      <div class="card list"><div class="whead"><b>Watchlist</b><button id="wadd" aria-label="Add pair">+</button><button id="wedit" aria-label="Remove pairs">×</button></div>
+        <div class="wcols"><span>Symbol</span><span>Last</span><span>Chg%</span></div><div id="wrows"></div></div>
+      <div class="card"><b>Details</b><div id="wdetail"></div></div>
+    </aside>
     
   </main>
 </div>
@@ -80,6 +84,8 @@
   <label class="field"><b>Date of birth</b><input id="p-birthday" type="date"></label>
   <label class="field"><b>Work</b><input id="p-job" placeholder="Add a work experience" maxlength="40"></label>
 </dialog>
+<dialog id="ask"><p id="askText"></p><div class="row"><button id="no">Cancel</button><button id="yes" class="danger">Delete</button></div></dialog>
+<dialog id="pairs"><div class="row"><input id="find" type="search" placeholder="Find a pair" autocomplete="off"><button id="done">Done</button></div><div id="pairlist"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>onerror = m => document.getElementById("notice").textContent = "App error: " + m;</script>
 <script src="config.js"></script>

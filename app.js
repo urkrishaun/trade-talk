@@ -4,6 +4,7 @@ const db = URL_ && KEY ? supabase.createClient(URL_, KEY) : null;
 let user = db ? null : { id: "me", name: "You" };
 let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {}, follows = [], who = null, tab = "Posts", online = new Set(), announce = () => {};
 const ICONS = {
+  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6",
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", explore: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   bell: "M6 9a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4", chat: "M4 4h16v12H9l-5 4z",
   saved: "M6 3h12v18l-6-4-6 4z", group: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M19 15c2 1 3 3 3 6",
@@ -82,8 +83,15 @@ function comment(p, input) {
   p.comments.push({ author: user.name, body });
   saveDemo();
 }
-function remove(p) {
-  if (!confirm("Delete this post?")) return;
+const ask = (text, yes) => new Promise(done => {
+  $("askText").textContent = text; $("yes").textContent = yes;
+  $("ask").returnValue = ""; $("ask").showModal();
+  $("ask").onclose = () => done($("ask").returnValue === "yes");
+});
+$("yes").onclick = () => $("ask").close("yes");
+$("no").onclick = () => $("ask").close();
+async function remove(p) {
+  if (!await ask("Delete this post? This can't be undone.", "Delete")) return;
   if (db) return run(db.from("posts").delete().eq("id", p.id));
   posts = posts.filter(x => x !== p);
   saveDemo();
@@ -190,6 +198,34 @@ function inbox() {
     el("div", { className: "notes" }, bubble(user.id, user.name, "Your note", setNote), ...people.map(x => bubble(x.id, x.username, x.username, () => chatWith(x.id, x.name || x.username)))),
     ...(rows.length ? rows : [empty("No chats yet. Tap New message to start one.")])];
 }
+function requests() {
+  return follows.filter(f => user && f.following === user.id && f.accepted === false).map(f => {
+    const match = { follower: f.follower, following: user.id };
+    return el("div", { className: "box row" }, face(f.follower, "?"), el("b", { textContent: nameOf(f.follower, "A trader") + " wants to follow you" }),
+      el("button", { className: "primary", textContent: "Accept", onclick: () => run(db.from("follows").update({ accepted: true }).match(match)) }),
+      el("button", { textContent: "Decline", onclick: () => run(db.from("follows").delete().match(match)) }));
+  });
+}
+async function setPrivate(value) {
+  if (!profiles[user.id]) return editProfile();
+  if (!db) { profiles[user.id].private = value; write("tt-profiles", profiles); return render(); }
+  await run(db.from("profiles").update({ private: value }).eq("id", user.id));
+}
+function settingsPage() {
+  const section = (title, ...kids) => el("div", { className: "box" }, el("h2", { textContent: title }), ...kids);
+  const choice = (name, text, on, pick) => el("button", { className: "choice" + (on ? " on" : ""), onclick: pick },
+    el("span", {}, el("b", { textContent: name }), el("small", { textContent: text })), el("i", { textContent: on ? "●" : "○" }));
+  const theme = document.documentElement.dataset.theme, hidden = !!(user && profiles[user.id]?.private);
+  return [
+    section("Account", el("p", { className: "soft", textContent: user?.email || (user ? "Guest account" : "Not signed in") }),
+      user && db ? button("share", "Sign out", signOut) : button("user", "Sign in", openAccount, "primary"),
+      db && user && !user.email && button("user", "Add email", openAccount)),
+    section("Theme", choice("Light", "Bright background", theme === "light", () => pickTheme("light")),
+      choice("Dark", "Easier on the eyes at night", theme === "dark", () => pickTheme("dark"))),
+    user && section("Privacy", choice("Public account", "Anyone can see your posts", !hidden, () => setPrivate(false)),
+      choice("Private account", "Only followers you approve see your posts", hidden, () => setPrivate(true)))
+  ].filter(Boolean);
+}
 function alerts() {
   const list = posts.filter(p => user && (p.user_id || "me") === user.id).flatMap(p => {
     const others = p.likes.filter(l => l.user_id !== user.id).length;
@@ -219,12 +255,13 @@ function render() {
   if (view === "post") items = [el("button", { textContent: "Back to Explore", onclick: () => go("explore") }), ...posts.filter(p => p.id === openId).map(card)];
   if (view === "home" && (q || group)) items.unshift(el("button", { textContent: "Show all posts", onclick: () => go("home") }));
   if (view === "messages") items = inbox();
-  if (view === "alerts") items = alerts();
+  if (view === "alerts") items = [...requests(), ...alerts()];
+  if (view === "settings") items = settingsPage();
   if (view === "groups") items = TOPICS.map(([i, label, words]) => button(i, label + " community", () => { view = "home"; group = words; render(); }, "box item"));
   if (view === "markets") items = [];
   document.body.dataset.view = view;
   setTimeout(watchlist);
-  $("title").textContent = { markets: "Markets", home: "Home", explore: "Explore", post: "Post", user: "Profile", saved: "Bookmarks", mine: "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
+  $("title").textContent = { markets: "Markets", settings: "Settings", home: "Home", explore: "Explore", post: "Post", user: "Profile", saved: "Bookmarks", mine: "Profile", alerts: "Notifications", messages: "Messages", groups: "Communities" }[view];
   $("composer").hidden = $("topics").hidden = view !== "home";
   if (view === "mine") items = user ? profilePage(user.id, user.name) : [button("user", "Sign in to see your profile", openAccount, "primary")];
   if (view === "user") items = [el("button", { textContent: "Back", onclick: () => go("home") }), ...profilePage(who.id, who.name)];
@@ -290,7 +327,8 @@ async function authenticate(isNew) {
   $("auth").close();
 }
 async function signOut() {
-  if (!user.email && !confirm("Guest accounts can't be recovered after signing out. Continue?")) return;
+  if (user.email && !await ask("Sign out of Trade Talk?", "Sign out")) return;
+  if (!user.email && !await ask("Guest accounts can't be recovered after signing out.", "Sign out")) return;
   const { error } = await db.auth.signOut();
   if (error) return say(error.message);
   $("auth").close();
@@ -314,7 +352,8 @@ function profilePage(id, fallback) {
   const name = info.name || (own ? user.name : fallback);
   const cover = el("div", { className: "cover" }, info.cover && el("img", { src: info.cover, alt: "" }));
   const stat = (number, label) => el("span", {}, el("b", { textContent: number }), " " + label);
-  const followed = follows.some(f => f.follower === user?.id && f.following === id);
+  const link = follows.find(f => f.follower === user?.id && f.following === id), followed = !!link;
+  const accepted = follows.filter(f => f.accepted !== false), locked = info.private && !own && !(link && link.accepted !== false);
   const shareProfile = () => share({ author: name, body: "profile " + location.origin + location.pathname + "#u=" + id });
   const lists = { Posts: theirs, Replies: posts.filter(p => p.comments.some(c => db ? c.user_id === id : c.author === user?.name)),
     Media: theirs.filter(hasMedia), Likes: posts.filter(p => p.likes.some(l => l.user_id === id)) };
@@ -329,14 +368,13 @@ function profilePage(id, fallback) {
       info.birthday && el("span", { textContent: "Born " + new Date(info.birthday + "T00:00").toLocaleDateString([], { dateStyle: "long" }) }),
       info.link?.startsWith("https://") && el("a", { href: info.link, textContent: info.link.slice(8), target: "_blank", rel: "noopener noreferrer" }),
       info.joined && el("span", { textContent: "Joined " + new Date(info.joined).toLocaleDateString([], { month: "long", year: "numeric" }) })),
-    el("div", { className: "row" }, stat(follows.filter(f => f.follower === id).length, "Following"), stat(follows.filter(f => f.following === id).length, "Followers")),
+    el("div", { className: "row" }, stat(accepted.filter(f => f.follower === id).length, "Following"), stat(accepted.filter(f => f.following === id).length, "Followers")),
     el("div", { className: "row pair" }, ...(own
       ? [button("share", "Share", shareProfile), button("user", "Edit profile", editProfile)]
       : [button("chat", "Message", () => { if (needUser()) return; if (!db) { $("notice").textContent = "Messages need Supabase connected."; return; } peer = { id, name }; go("messages"); }),
-         button(followed ? "user" : "plus", followed ? "Following" : "Follow", () => follow(id), followed ? "" : "primary")])),
-    own && db && el("div", { className: "row pair" }, button("user", "Account", openAccount), button("share", "Sign out", signOut))),
+         button(followed ? "user" : "plus", link?.accepted === false ? "Requested" : followed ? "Following" : "Follow", () => follow(id), followed ? "" : "primary")]))),
     el("div", { className: "tabs" }, ...Object.keys(lists).map(t => el("button", { textContent: t, className: t === tab ? "on" : "", onclick: () => { tab = t; render(); } }))),
-    ...(list.length ? list.map(card) : [empty("Nothing here yet.")])];
+    ...(locked ? [empty("This account is private. Follow to see their posts.")] : list.length ? list.map(card) : [empty("Nothing here yet.")])];
 }
 function editProfile() {
   const mine = profiles[user.id] || {};
@@ -372,8 +410,7 @@ $("menu").onclick = () => $("drawer").showModal();
 $("drawer").onclick = e => { if (e.target === $("drawer")) $("drawer").close(); };
 const setTheme = t => document.documentElement.dataset.theme = t;
 setTheme(read("tt-theme", "light"));
-$("theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; setTheme(t); write("tt-theme", t); watchlist(); };
-
+const pickTheme = t => { setTheme(t); write("tt-theme", t); shownMini = ""; render(); };
 if (db) db.auth.onAuthStateChange((_, s) => {
   user = s ? { id: s.user.id, name: s.user.user_metadata.name, email: s.user.email } : null;
   peer = null; messages = []; announce();
@@ -419,23 +456,101 @@ document.addEventListener("visibilitychange", async () => {
   try { const first = await started; if (first && first !== await version()) location.reload(); } catch { /* offline */ }
 });
 
-// Live prices from TradingView's free Market Overview widget.
-const MARKETS = {
-  Forex: ["FX", "EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURGBP EURJPY GBPJPY EURAUD EURCHF EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDJPY AUDCAD AUDCHF AUDNZD CADJPY CADCHF CHFJPY NZDJPY NZDCAD NZDCHF"],
-  Crypto: ["BINANCE", "BTCUSDT ETHUSDT BNBUSDT SOLUSDT XRPUSDT ADAUSDT DOGEUSDT TRXUSDT AVAXUSDT LINKUSDT DOTUSDT LTCUSDT BCHUSDT SHIBUSDT UNIUSDT ATOMUSDT XLMUSDT NEARUSDT APTUSDT SUIUSDT ARBUSDT OPUSDT PEPEUSDT TONUSDT"],
-  Indices: ["FOREXCOM", "SPXUSD NSXUSD DJI", "INDEX:DEU40 FOREXCOM:UKXGBP INDEX:NKY INDEX:HSI INDEX:CAC40 INDEX:SX5E OANDA:AU200AUD TVC:DXY TVC:VIX"],
-  Commodities: ["OANDA", "XAUUSD XAGUSD XPTUSD XPDUSD XCUUSD WTICOUSD BCOUSD NATGASUSD CORNUSD WHEATUSD SOYBNUSD SUGARUSD"]
-};
-let shownTheme = "";
-function watchlist() {
-  const box = $("market"), theme = document.documentElement.dataset.theme || "light";
-  if (!box.offsetParent || shownTheme === theme) return;
-  shownTheme = theme;
-  const tabs = Object.entries(MARKETS).map(([title, [exchange, list, extra]]) => ({ title,
-    symbols: [...list.split(" ").map(x => ({ s: exchange + ":" + x })), ...(extra ? extra.split(" ").map(x => ({ s: x })) : [])] }));
-  const script = el("script", { src: "https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js", async: true,
-    textContent: JSON.stringify({ colorTheme: theme, dateRange: "1D", showChart: true, showSymbolLogo: true, isTransparent: true,
-      width: "100%", height: "100%", locale: "en", tabs }) });
-  box.replaceChildren(el("div", { className: "tradingview-widget-container__widget" }), script);
+// Watchlist. Crypto: Binance (live). Forex: Frankfurter (daily). Others: TradingView widget in Details.
+const PAIRS = {};
+const add = (symbol, data) => PAIRS[symbol] = data;
+"BTC:Bitcoin ETH:Ethereum SOL:Solana BNB:BNB XRP:XRP ADA:Cardano DOGE:Dogecoin TRX:Tron AVAX:Avalanche LINK:Chainlink DOT:Polkadot LTC:Litecoin BCH:Bitcoin-Cash SHIB:Shiba-Inu UNI:Uniswap ATOM:Cosmos XLM:Stellar NEAR:Near APT:Aptos SUI:Sui ARB:Arbitrum OP:Optimism PEPE:Pepe TON:Toncoin ETC:Ethereum-Classic FIL:Filecoin ICP:Internet-Computer INJ:Injective AAVE:Aave HBAR:Hedera ALGO:Algorand SEI:Sei"
+  .split(" ").forEach(x => { const [c, n] = x.split(":"); add(c + "USDT", { type: "Crypto", name: n.replaceAll("-", " ") + " / USDT", coin: c.toLowerCase() }); });
+"EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURGBP EURJPY GBPJPY EURAUD EURCHF EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDJPY AUDCAD AUDCHF AUDNZD CADJPY CADCHF CHFJPY NZDJPY NZDCAD NZDCHF"
+  .split(" ").forEach(x => add(x, { type: "Forex", name: x.slice(0, 3) + " / " + x.slice(3), tv: "FX:" + x }));
+[["XAUUSD", "Gold", "OANDA:XAUUSD"], ["XAGUSD", "Silver", "OANDA:XAGUSD"], ["XPTUSD", "Platinum", "OANDA:XPTUSD"], ["XCUUSD", "Copper", "OANDA:XCUUSD"], ["USOIL", "WTI crude oil", "OANDA:WTICOUSD"], ["UKOIL", "Brent crude oil", "OANDA:BCOUSD"], ["NATGAS", "Natural gas", "OANDA:NATGASUSD"]]
+  .forEach(([x, name, tv]) => add(x, { type: "Commodity", name, tv }));
+[["SPX500", "S&P 500", "FOREXCOM:SPXUSD"], ["NAS100", "Nasdaq 100", "FOREXCOM:NSXUSD"], ["US30", "Dow Jones", "FOREXCOM:DJI"], ["GER40", "DAX 40", "INDEX:DEU40"], ["UK100", "FTSE 100", "FOREXCOM:UKXGBP"], ["JPN225", "Nikkei 225", "INDEX:NKY"], ["DXY", "US Dollar Index", "TVC:DXY"]]
+  .forEach(([x, name, tv]) => add(x, { type: "Index", name, tv }));
+
+let list = read("tt-watch", ["BTCUSDT", "ETHUSDT", "SOLUSDT", "EURUSD", "USDJPY", "XAUUSD", "USOIL", "SPX500"]).filter(x => PAIRS[x]);
+let picked = list[0] || "BTCUSDT", editing = false, quotes = {}, shownMini = "", started2 = false;
+const digits = n => n.toLocaleString("en-US", { minimumFractionDigits: n < 10 ? 4 : 2, maximumFractionDigits: n < 0.01 ? 8 : n < 10 ? 5 : 2 });
+const percent = q => q ? (q.change >= 0 ? "+" : "") + q.change.toFixed(2) + "%" : "—";
+const tone = q => !q ? "flat" : q.change >= 0 ? "bull" : "bear";
+function logo(symbol) {
+  const pair = PAIRS[symbol], img = src => el("img", { src, alt: "", onerror: e => e.target.remove() });
+  const flag = code => img(`https://flagcdn.com/w40/${{ EUR: "eu", GBP: "gb", USD: "us", JPY: "jp", AUD: "au", CAD: "ca", CHF: "ch", NZD: "nz" }[code]}.png`);
+  return el("span", { className: "logo2 " + pair.type }, el("em", { textContent: symbol[0] }),
+    ...(pair.coin ? [img(`https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/${pair.coin}.svg`)]
+      : pair.type === "Forex" ? [flag(symbol.slice(0, 3)), flag(symbol.slice(3))] : []));
 }
+const json = async url => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
+async function prices() {
+  const crypto_ = [...new Set([...list, picked])].filter(x => PAIRS[x].coin);
+  try {
+    if (crypto_.length) (await json("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(crypto_))))
+      .forEach(t => quotes[t.symbol] = { last: +t.lastPrice, change: +t.priceChangePercent, diff: +t.priceChange, high: +t.highPrice, low: +t.lowPrice });
+  } catch { /* keep the last prices */ }
+  try {
+    const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const { rates } = await json(`https://api.frankfurter.dev/v1/${from}..?base=USD&symbols=EUR,GBP,JPY,AUD,CAD,CHF,NZD`);
+    const days = Object.keys(rates).sort().map(d => ({ USD: 1, ...rates[d] }));
+    for (const x in PAIRS) if (PAIRS[x].type === "Forex") {
+      const points = days.map(r => r[x.slice(3)] / r[x.slice(0, 3)]), last = points.at(-1), before = points.at(-2);
+      quotes[x] = { last, diff: last - before, change: (last / before - 1) * 100, points };
+    }
+  } catch { /* forex rates unavailable */ }
+  drawList(); drawDetail();
+}
+function drawList() {
+  $("wrows").replaceChildren(...list.map(x => {
+    const q = quotes[x];
+    return el("button", { className: "wrow" + (x === picked ? " on" : ""), onclick: () => {
+        if (editing) { list = list.filter(y => y !== x); write("tt-watch", list); return drawList(); }
+        picked = x; drawList(); drawDetail(); prices();
+      } }, logo(x), el("b", { textContent: x }), el("span", { textContent: q ? digits(q.last) : "—" }),
+      el("span", { className: editing ? "bear" : tone(q), textContent: editing ? "Remove" : percent(q) }));
+  }));
+}
+function spark(points, up) {
+  const low = Math.min(...points), span = Math.max(...points) - low || 1;
+  const line = points.map((p, i) => `${(i / (points.length - 1) * 300).toFixed(1)},${(65 - (p - low) / span * 60).toFixed(1)}`).join(" ");
+  const color = up ? "#12b886" : "#f0506e";
+  return el("div", { className: "spark", innerHTML: `<svg viewBox="0 0 300 70" preserveAspectRatio="none"><polygon points="0,70 ${line} 300,70" fill="${color}22"/><polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` });
+}
+async function drawDetail() {
+  const symbol = picked, pair = PAIRS[symbol], q = quotes[symbol], box = $("wdetail");
+  const head = el("div", { className: "row" }, logo(symbol), el("span", {}, el("b", { textContent: symbol }), el("small", { textContent: pair.name + " · " + pair.type })));
+  if (pair.type === "Commodity" || pair.type === "Index") {
+    if (shownMini === symbol) return;
+    shownMini = symbol;
+    const widget = el("div", { className: "tradingview-widget-container" }, el("div", { className: "tradingview-widget-container__widget" }),
+      el("script", { src: "https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js", async: true,
+        textContent: JSON.stringify({ symbol: pair.tv, width: "100%", height: 200, colorTheme: document.documentElement.dataset.theme, isTransparent: true, dateRange: "1D", locale: "en" }) }));
+    return box.replaceChildren(head, widget);
+  }
+  shownMini = "";
+  let points = q?.points;
+  if (pair.coin) try { points = (await json(`https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=30m&limit=48`)).map(k => +k[4]); } catch { /* no chart */ }
+  if (symbol !== picked) return;
+  const stat = (label, value) => el("div", { className: "stat" }, el("span", { textContent: label }), el("b", { textContent: value }));
+  box.replaceChildren(head, ...(q ? [el("div", { className: "price", textContent: digits(q.last) }),
+    el("div", { className: tone(q), textContent: `${q.diff >= 0 ? "+" : ""}${digits(q.diff)}  ${percent(q)}` }),
+    points && spark(points, q.change >= 0),
+    q.high ? stat("24h high", digits(q.high)) : stat("Source", "Daily reference rate"),
+    q.low ? stat("24h low", digits(q.low)) : null].filter(Boolean) : [el("p", { className: "soft", textContent: "Price unavailable right now." })]));
+}
+function watchlist() {
+  if (started2 || !$("wrows").closest("aside").offsetParent) return;
+  started2 = true;
+  drawList(); drawDetail(); prices();
+  setInterval(() => { if (!document.hidden) prices(); }, 15000);
+}
+$("wedit").onclick = () => { editing = !editing; drawList(); };
+$("wadd").onclick = () => { $("find").value = ""; drawPicker(); $("pairs").showModal(); };
+function drawPicker() {
+  const q = $("find").value.toLowerCase();
+  $("pairlist").replaceChildren(...Object.keys(PAIRS).filter(x => (x + PAIRS[x].name + PAIRS[x].type).toLowerCase().includes(q)).map(x =>
+    el("button", { className: "wrow pick", onclick: () => {
+        list = list.includes(x) ? list.filter(y => y !== x) : [...list, x]; write("tt-watch", list); drawPicker(); drawList(); prices();
+      } }, logo(x), el("b", { textContent: x }), el("span", { textContent: PAIRS[x].type }), el("span", { textContent: list.includes(x) ? "✓" : "+" }))));
+}
+$("find").oninput = drawPicker;
+$("done").onclick = () => $("pairs").close();
 addEventListener("resize", watchlist);
