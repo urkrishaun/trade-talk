@@ -100,7 +100,8 @@ function render() {
     .map(([t, n]) => el("button", { textContent: `$${t} ${n}`, onclick: () => { $("search").value = t; render(); } })));
 
   $("account").replaceChildren(!db ? el("span", { className: "soft", textContent: "Demo mode" })
-    : el("button", { textContent: user ? "Sign out" : "Sign in", onclick: () => user ? db.auth.signOut() : $("auth").showModal() }));
+    : user ? el("span", { className: "who", textContent: user.name })
+    : el("button", { textContent: "Join", onclick: () => $("auth").showModal() }));
 }
 
 $("post").onclick = async () => {
@@ -123,19 +124,17 @@ $("post").onclick = async () => {
   if (ok) ["body", "ticker", "mood", "image"].forEach(id => $(id).value = "");
 };
 
-async function authenticate(isNew) {
-  const email = $("email").value.trim(), password = $("password").value, name = $("name").value.trim();
-  if (!db) return;
-  if (isNew && !name) return $("authMsg").textContent = "Enter a display name.";
-  const { data, error } = isNew
-    ? await db.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: location.origin } })
-    : await db.auth.signInWithPassword({ email, password });
+async function join() {
+  const name = $("name").value.trim();
+  if (!name) return $("authMsg").textContent = "Enter a display name.";
+  $("join").disabled = true;
+  const { error } = await db.auth.signInAnonymously({ options: { data: { name } } });
+  $("join").disabled = false;
   if (error) return $("authMsg").textContent = error.message;
-  if (!data.session) return $("authMsg").textContent = "Check your email to confirm your account.";
   $("auth").close();
 }
-$("signin").onclick = () => authenticate(false);
-$("signup").onclick = () => authenticate(true);
+$("join").onclick = join;
+$("name").onkeydown = e => { if (e.key === "Enter") join(); };
 $("close").onclick = () => $("auth").close();
 $("search").oninput = render;
 
