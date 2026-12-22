@@ -22,7 +22,7 @@ const TOPICS = [["chart", "Market", "market"], ["bulb", "Tips", "tip"], ["coin",
 
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { $("notice").textContent = "Your browser blocked saving."; } };
-let saved = read("tt-saved", []);
+let saved = read("tt-saved", []), hasSaves = false;
 const saveDemo = () => { if (!db) write("tradetalk", posts); render(); };
 
 async function load() {
@@ -32,6 +32,8 @@ async function load() {
       .order("created_at", { ascending: false }).limit(100);
     if (error) return $("notice").textContent = "Could not load posts: " + error.message;
     posts = data;
+    const mine = user ? await db.from("saves").select("post_id") : { error: true };
+    if (!mine.error) { saved = mine.data.map(x => x.post_id); hasSaves = true; }
     follows = (await db.from("follows").select("*")).data || [];
     const people = await db.from("profiles").select("*");
     profiles = Object.fromEntries((people.data || []).map(x => [x.id, x]));
@@ -82,7 +84,7 @@ function like(p) {
 function comment(p, input) {
   const body = input.value.trim();
   if (!body || needUser()) return;
-  input.value = "";
+  input.value = ""; input.style.height = "";
   p.comments.push({ id: Date.now(), post_id: p.id, user_id: user.id, author: user.name, body });
   render();
   if ($("sheet").open) $("sheetInput").focus();
@@ -96,9 +98,15 @@ async function remove(p) {
   saveDemo();
 }
 function bookmark(p) {
-  saved = saved.includes(p.id) ? saved.filter(id => id !== p.id) : [...saved, p.id];
-  write("tt-saved", saved);
+  if (db && needUser()) return;
+  const on = saved.includes(p.id);
+  saved = on ? saved.filter(id => id !== p.id) : [...saved, p.id];
+  p.saves = Math.max(0, (p.saves || 0) + (on ? -1 : 1));
+  if (!db || !hasSaves) { write("tt-saved", saved); if (!db) write("tradetalk", posts); }
   render();
+  if (!db || !hasSaves) return;
+  const query = on ? db.from("saves").delete().match({ post_id: p.id, user_id: user.id }) : db.from("saves").insert({ post_id: p.id });
+  query.then(({ error }) => { if (error) { $("notice").textContent = error.message; load(); } });
 }
 async function share(p) {
   const text = `${p.author} on Trade Talk: ${p.body}`;
@@ -112,15 +120,21 @@ async function share(p) {
 let sheetId = null;
 const commentList = p => [...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
   el("div", { className: "comment" }, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), c.body));
+function box(id, placeholder, max, submit) {
+  const t = el("textarea", { placeholder, maxLength: max, rows: 1, autocomplete: "off", spellcheck: true });
+  if (id) t.id = id;
+  t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(t); } };
+  t.oninput = () => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; };
+  return t;
+}
 function drawSheet() {
   const p = posts.find(x => x.id === sheetId);
   if (!p) return $("sheet").close();
   const old = $("sheetInput"), keep = old?.value || "", focused = !!old && document.activeElement === old;
-  const input = el("input", { id: "sheetInput", placeholder: "Write a comment", maxLength: 500, autocomplete: "off" });
+  const input = box("sheetInput", "Write a comment", 500, t => { animate(p.id + "discuss"); comment(p, t); });
   input.value = keep;
-  input.onkeydown = e => { if (e.key === "Enter") { animate(p.id + "comment"); comment(p, input); } };
   $("sheetBody").replaceChildren(...(p.comments.length ? commentList(p) : [el("p", { className: "soft", textContent: "No comments yet. Start the conversation." })]));
-  $("sheetBar").replaceChildren(input, el("button", { className: "primary", textContent: "Send", onclick: () => { animate(p.id + "comment"); comment(p, input); } }));
+  $("sheetBar").replaceChildren(input, el("button", { className: "primary", textContent: "Send", onclick: () => { animate(p.id + "discuss"); comment(p, input); } }));
   $("sheetBody").scrollTop = $("sheetBody").scrollHeight;
   if (focused) input.focus();
 }
@@ -136,8 +150,7 @@ const watcher = new IntersectionObserver(entries => entries.forEach(e => {
   if (!viewed.includes(p.id)) { p.views = (p.views || 0) + 1; write("tradetalk", posts); write("tt-viewed", [...viewed, p.id]); }
 }), { threshold: 0.5 });
 function card(p) {
-  const input = el("input", { placeholder: "Write a comment", maxLength: 500 });
-  input.onkeydown = e => { if (e.key === "Enter") { animate(p.id + "comment"); comment(p, input); } };
+  const input = box("", "Write a comment", 500, t => { animate(p.id + "discuss"); comment(p, t); });
   const act = (kind, name, text, label, on, onclick) => {
     const b = button(name, text, onclick, `act ${kind}${on ? " on" : ""}`);
     b.ariaLabel = b.title = label;
@@ -159,20 +172,20 @@ function card(p) {
     media(p),
     el("div", { className: "actions" },
       act("like", "like", p.likes.length, "Like", p.likes.some(l => l.user_id === user?.id), () => { animate(p.id + "like"); like(p); }),
-      act("comment", "chat", p.comments.length, "Comments", commented, () => {
-        animate(p.id + "comment");
+      act("discuss", "chat", p.comments.length, "Comments", commented, () => {
+        animate(p.id + "discuss");
         if (matchMedia("(max-width:700px)").matches) { sheetId = p.id; drawSheet(); if (!$("sheet").open) $("sheet").showModal(); }
         else open ? opened.delete(p.id) : opened.add(p.id);
         render();
       }),
       act("views", "views", p.views || 0, "Views", false, () => { animate(p.id + "views"); render(); }),
-      act("save", "saved", "", "Save", saved.includes(p.id), () => { animate(p.id + "save"); bookmark(p); }),
+      act("save", "saved", p.saves || 0, "Save", saved.includes(p.id), () => { animate(p.id + "save"); bookmark(p); }),
       act("share", "share", "", "Share", shared.includes(p.id), () => {
         animate(p.id + "share"); render();
         share(p).then(ok => { if (ok && !shared.includes(p.id)) { shared.push(p.id); write("tt-shared", shared); render(); } });
       })),
     ...(open ? [el("div", { className: "dropdown" }, ...commentList(p),
-      el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => { animate(p.id + "comment"); comment(p, input); } })))] : []));
+      el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => { animate(p.id + "discuss"); comment(p, input); } })))] : []));
   article.dataset.id = p.id;
   watcher.observe(article);
   return article;
@@ -186,7 +199,7 @@ const empty = text => el("div", { className: "box soft", textContent: text });
 function go(next) { view = next; group = ""; query = ""; render(); scrollTo(0, 0); }
 async function send(input) {
   const body = input.value.trim();
-  if (body) { input.value = ""; await run(db.from("messages").insert({ recipient: peer.id, recipient_name: peer.name, body })); scrollTo(0, document.body.scrollHeight); }
+  if (body) { input.value = ""; if (input.style) input.style.height = ""; await run(db.from("messages").insert({ recipient: peer.id, recipient_name: peer.name, body })); scrollTo(0, document.body.scrollHeight); }
 }
 const ago = date => { const m = Math.max(1, Math.round((Date.now() - new Date(date)) / 60000)); return m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
 const dotted = (id, name) => el("span", { className: "dotted" + (online.has(id) ? " live" : "") }, face(id, name));
@@ -205,8 +218,7 @@ function inbox() {
   if (peer) {
     const thread = messages.filter(m => other(m).id === peer.id);
     if (thread.length) write("tt-seen", { ...seen, [peer.id]: thread.at(-1).id });
-    const input = el("input", { id: "draft", placeholder: "Message...", maxLength: 1000, autocomplete: "off" });
-    input.onkeydown = e => { if (e.key === "Enter") send(input); };
+    const input = box("draft", "Message...", 1000, send);
     const file = el("input", { type: "file", accept: "image/*,video/mp4,video/webm", hidden: true });
     file.onchange = async () => {
       try { if (file.files[0]) await send({ value: await upload(file.files[0]) }); }
@@ -264,7 +276,8 @@ function settingsPage() {
       user && db ? button("share", "Sign out", signOut) : button("user", "Sign in", openAccount, "primary"),
       db && user && !user.email && button("user", "Add email", openAccount)),
     section("Theme", choice("Light", "Bright background", theme === "light", () => pickTheme("light")),
-      choice("Dark", "Easier on the eyes at night", theme === "dark", () => pickTheme("dark"))),
+      choice("Dark", "Easier on the eyes at night", theme === "dark", () => pickTheme("dark")),
+      choice("Trading background", "Animated charts behind the app", animOn, () => { animOn = !animOn; write("tt-anim", animOn); render(); })),
     user && section("Privacy", choice("Public account", "Anyone can see your posts", !hidden, () => setPrivate(false)),
       choice("Private account", "Only followers you approve see your posts", hidden, () => setPrivate(true)))
   ].filter(Boolean);
@@ -677,3 +690,48 @@ if (db) {
   setInterval(() => { if (!document.hidden) touch(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) touch(); });
 }
+
+// Animated candlesticks behind the app. Colours follow the light/dark theme.
+let animOn = read("tt-anim", true);
+(function background() {
+  const canvas = $("bg"), pen = canvas.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const GAP = 22, candles = [];
+  let width = 0, height = 0, shift = 0, price = 0, last = 0;
+  const next = () => {
+    const open = price, close = price + (Math.random() - 0.48) * 26;
+    price = close * 0.995 + height * 0.5 * 0.005;
+    return { open, close, high: Math.max(open, close) + Math.random() * 14, low: Math.min(open, close) - Math.random() * 14 };
+  };
+  function resize() {
+    const ratio = Math.min(devicePixelRatio || 1, 1.5);
+    width = innerWidth; height = innerHeight;
+    canvas.width = width * ratio; canvas.height = height * ratio;
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    price = height * 0.62; candles.length = 0;
+    for (let i = 0; i < width / GAP + 3; i++) candles.push(next());
+  }
+  function frame(time) {
+    requestAnimationFrame(frame);
+    if (document.hidden || time - last < 33) return;
+    last = time;
+    pen.clearRect(0, 0, width, height);
+    if (!animOn) return;
+    const dark = document.documentElement.dataset.theme === "dark", alpha = dark ? 0.32 : 0.2;
+    if (!still) shift += 0.5;
+    if (shift >= GAP) { shift -= GAP; candles.shift(); candles.push(next()); }
+    pen.strokeStyle = dark ? "#ffffff0d" : "#0b1a4012"; pen.lineWidth = 1;
+    for (let y = height * 0.15; y < height; y += height * 0.17) { pen.beginPath(); pen.moveTo(0, y); pen.lineTo(width, y); pen.stroke(); }
+    pen.globalAlpha = alpha;
+    candles.forEach((c, i) => {
+      const x = i * GAP - shift, up = c.close >= c.open;
+      pen.fillStyle = pen.strokeStyle = up ? "#12b886" : "#f0506e";
+      pen.beginPath(); pen.moveTo(x + 5, c.high); pen.lineTo(x + 5, c.low); pen.stroke();
+      pen.fillRect(x, Math.min(c.open, c.close), 10, Math.max(3, Math.abs(c.close - c.open)));
+    });
+    pen.globalAlpha = alpha * 2.2; pen.strokeStyle = dark ? "#6f9bff" : "#0b5cff"; pen.lineWidth = 2; pen.beginPath();
+    candles.forEach((c, i) => i ? pen.lineTo(i * GAP - shift + 5, c.close) : pen.moveTo(-shift + 5, c.close));
+    pen.stroke(); pen.globalAlpha = 1;
+  }
+  addEventListener("resize", resize);
+  resize(); requestAnimationFrame(frame);
+})();
