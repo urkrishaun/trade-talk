@@ -5,7 +5,7 @@ let user = db ? null : { id: "me", name: "You" };
 let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {}, follows = [], who = null, tab = "Posts", online = new Set(), announce = () => {};
 const ICONS = {
   views: "M5 20V11M12 20V4M19 20v-6",
-  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6",
+  settings: "M12 15a3 3 0 100-6 3 3 0 000 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
   home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10", explore: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
   bell: "M6 9a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4", chat: "M4 4h16v12H9l-5 4z",
   saved: "M6 3h12v18l-6-4-6 4z", group: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M19 15c2 1 3 3 3 6",
@@ -111,6 +111,18 @@ async function share(p) {
   } catch { /* share cancelled */ }
 }
 
+let sheetId = null;
+const commentList = p => [...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
+  el("div", { className: "comment" }, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), c.body));
+function drawSheet() {
+  const p = posts.find(x => x.id === sheetId);
+  if (!p) return $("sheet").close();
+  const input = el("input", { id: "sheetInput", placeholder: "Write a comment", maxLength: 500, autocomplete: "off" });
+  input.onkeydown = e => { if (e.key === "Enter") { animate(p.id + "comment"); comment(p, input); } };
+  $("sheetBody").replaceChildren(...(p.comments.length ? commentList(p) : [el("p", { className: "soft", textContent: "No comments yet. Start the conversation." })]));
+  $("sheetBar").replaceChildren(input, el("button", { className: "primary", textContent: "Send", onclick: () => { animate(p.id + "comment"); comment(p, input); } }));
+  $("sheetBody").scrollTop = $("sheetBody").scrollHeight;
+}
 const opened = new Set(), counted = new Set();
 let pop = { key: "", at: 0 }, shared = read("tt-shared", []), cropped = {};
 const animate = key => { pop = { key, at: Date.now() }; };
@@ -124,7 +136,7 @@ const watcher = new IntersectionObserver(entries => entries.forEach(e => {
 }), { threshold: 0.5 });
 function card(p) {
   const input = el("input", { placeholder: "Write a comment", maxLength: 500 });
-  input.onkeydown = e => { if (e.key === "Enter") { animate(p.id + "chat"); comment(p, input); } };
+  input.onkeydown = e => { if (e.key === "Enter") { animate(p.id + "comment"); comment(p, input); } };
   const act = (kind, name, text, label, on, onclick) => {
     const b = button(name, text, onclick, `act ${kind}${on ? " on" : ""}`);
     b.ariaLabel = b.title = label;
@@ -146,7 +158,12 @@ function card(p) {
     media(p),
     el("div", { className: "actions" },
       act("like", "like", p.likes.length, "Like", p.likes.some(l => l.user_id === user?.id), () => { animate(p.id + "like"); like(p); render(); }),
-      act("chat", "chat", p.comments.length, "Comments", commented, () => { animate(p.id + "chat"); open ? opened.delete(p.id) : opened.add(p.id); render(); }),
+      act("comment", "chat", p.comments.length, "Comments", commented, () => {
+        animate(p.id + "comment");
+        if (matchMedia("(max-width:700px)").matches) { sheetId = p.id; drawSheet(); if (!$("sheet").open) $("sheet").showModal(); }
+        else open ? opened.delete(p.id) : opened.add(p.id);
+        render();
+      }),
       act("views", "views", p.views || 0, "Views", false, () => { animate(p.id + "views"); render(); }),
       act("save", "saved", "", "Save", saved.includes(p.id), () => { animate(p.id + "save"); bookmark(p); }),
       act("share", "share", "", "Share", shared.includes(p.id), async () => {
@@ -154,9 +171,8 @@ function card(p) {
         if (await share(p) && !shared.includes(p.id)) { shared.push(p.id); write("tt-shared", shared); }
         animate(p.id + "share"); render();
       })),
-    ...(open ? [...[...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
-        el("div", { className: "comment" }, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), c.body)),
-      el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => { animate(p.id + "chat"); comment(p, input); } }))] : []));
+    ...(open ? [el("div", { className: "dropdown" }, ...commentList(p),
+      el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => { animate(p.id + "comment"); comment(p, input); } })))] : []));
   article.dataset.id = p.id;
   watcher.observe(article);
   return article;
@@ -297,6 +313,7 @@ function render() {
   document.body.classList.toggle("chatting", view === "messages" && !!peer);
   document.querySelector("nav [data-view=mine] > :first-child:not(span:last-child)")?.replaceWith(user ? face(user.id, user.name) : icon("user"));
   badge();
+  if ($("sheet").open) drawSheet();
   document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
 }
 
@@ -489,11 +506,11 @@ const add = (symbol, data) => PAIRS[symbol] = data;
 "BTC:Bitcoin ETH:Ethereum SOL:Solana BNB:BNB XRP:XRP ADA:Cardano DOGE:Dogecoin TRX:Tron AVAX:Avalanche LINK:Chainlink DOT:Polkadot LTC:Litecoin BCH:Bitcoin-Cash SHIB:Shiba-Inu UNI:Uniswap ATOM:Cosmos XLM:Stellar NEAR:Near APT:Aptos SUI:Sui ARB:Arbitrum OP:Optimism PEPE:Pepe TON:Toncoin ETC:Ethereum-Classic FIL:Filecoin ICP:Internet-Computer INJ:Injective AAVE:Aave HBAR:Hedera ALGO:Algorand SEI:Sei"
   .split(" ").forEach(x => { const [c, n] = x.split(":"); add(c + "USDT", { type: "Crypto", name: n.replaceAll("-", " ") + " / USDT", coin: c.toLowerCase() }); });
 "EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURGBP EURJPY GBPJPY EURAUD EURCHF EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDJPY AUDCAD AUDCHF AUDNZD CADJPY CADCHF CHFJPY NZDJPY NZDCAD NZDCHF"
-  .split(" ").forEach(x => add(x, { type: "Forex", name: x.slice(0, 3) + " / " + x.slice(3), tv: "FX:" + x }));
-[["XAUUSD", "Gold", "OANDA:XAUUSD"], ["XAGUSD", "Silver", "OANDA:XAGUSD"], ["XPTUSD", "Platinum", "OANDA:XPTUSD"], ["XCUUSD", "Copper", "OANDA:XCUUSD"], ["USOIL", "WTI crude oil", "OANDA:WTICOUSD"], ["UKOIL", "Brent crude oil", "OANDA:BCOUSD"], ["NATGAS", "Natural gas", "OANDA:NATGASUSD"]]
-  .forEach(([x, name, tv]) => add(x, { type: "Commodity", name, tv }));
-[["SPX500", "S&P 500", "FOREXCOM:SPXUSD"], ["NAS100", "Nasdaq 100", "FOREXCOM:NSXUSD"], ["US30", "Dow Jones", "FOREXCOM:DJI"], ["GER40", "DAX 40", "INDEX:DEU40"], ["UK100", "FTSE 100", "FOREXCOM:UKXGBP"], ["JPN225", "Nikkei 225", "INDEX:NKY"], ["DXY", "US Dollar Index", "TVC:DXY"]]
-  .forEach(([x, name, tv]) => add(x, { type: "Index", name, tv }));
+  .split(" ").forEach(x => add(x, { type: "Forex", name: x.slice(0, 3) + " / " + x.slice(3), tv: "FX:" + x, yf: x + "=X" }));
+[["XAUUSD", "Gold", "OANDA:XAUUSD", "GC=F"], ["XAGUSD", "Silver", "OANDA:XAGUSD", "SI=F"], ["XPTUSD", "Platinum", "OANDA:XPTUSD", "PL=F"], ["XCUUSD", "Copper", "OANDA:XCUUSD", "HG=F"], ["USOIL", "WTI crude oil", "OANDA:WTICOUSD", "CL=F"], ["UKOIL", "Brent crude oil", "OANDA:BCOUSD", "BZ=F"], ["NATGAS", "Natural gas", "OANDA:NATGASUSD", "NG=F"]]
+  .forEach(([x, name, tv, yf]) => add(x, { type: "Commodity", name, tv, yf }));
+[["SPX500", "S&P 500", "FOREXCOM:SPXUSD", "^GSPC"], ["NAS100", "Nasdaq 100", "FOREXCOM:NSXUSD", "^NDX"], ["US30", "Dow Jones", "FOREXCOM:DJI", "^DJI"], ["GER40", "DAX 40", "INDEX:DEU40", "^GDAXI"], ["UK100", "FTSE 100", "FOREXCOM:UKXGBP", "^FTSE"], ["JPN225", "Nikkei 225", "INDEX:NKY", "^N225"], ["DXY", "US Dollar Index", "TVC:DXY", "DX-Y.NYB"]]
+  .forEach(([x, name, tv, yf]) => add(x, { type: "Index", name, tv, yf }));
 
 let list = read("tt-watch", ["BTCUSDT", "ETHUSDT", "SOLUSDT", "EURUSD", "USDJPY", "XAUUSD", "USOIL", "SPX500"]).filter(x => PAIRS[x]);
 let picked = list[0] || "BTCUSDT", editing = false, quotes = {}, shownMini = "", started2 = false;
@@ -514,11 +531,16 @@ async function prices() {
     if (crypto_.length) (await json("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(crypto_))))
       .forEach(t => quotes[t.symbol] = { last: +t.lastPrice, change: +t.priceChangePercent, diff: +t.priceChange, high: +t.highPrice, low: +t.lowPrice });
   } catch { /* keep the last prices */ }
-  try {
+  const others = [...new Set([...list, picked])].filter(x => PAIRS[x].yf);
+  if (others.length) try {
+    const data = await json("/api/quotes?s=" + encodeURIComponent(others.map(x => PAIRS[x].yf).join(",")));
+    others.forEach(x => { if (data[PAIRS[x].yf]) quotes[x] = data[PAIRS[x].yf]; });
+  } catch { /* price service unavailable */ }
+  if ([...list, picked].some(x => PAIRS[x].type === "Forex" && !quotes[x])) try {
     const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const { rates } = await json(`https://api.frankfurter.dev/v1/${from}..?base=USD&symbols=EUR,GBP,JPY,AUD,CAD,CHF,NZD`);
     const days = Object.keys(rates).sort().map(d => ({ USD: 1, ...rates[d] }));
-    for (const x in PAIRS) if (PAIRS[x].type === "Forex") {
+    for (const x in PAIRS) if (PAIRS[x].type === "Forex" && !quotes[x]) {
       const points = days.map(r => r[x.slice(3)] / r[x.slice(0, 3)]), last = points.at(-1), before = points.at(-2);
       quotes[x] = { last, diff: last - before, change: (last / before - 1) * 100, points };
     }
@@ -544,7 +566,7 @@ function spark(points, up) {
 async function drawDetail() {
   const symbol = picked, pair = PAIRS[symbol], q = quotes[symbol], box = $("wdetail");
   const head = el("div", { className: "row" }, logo(symbol), el("span", {}, el("b", { textContent: symbol }), el("small", { textContent: pair.name + " · " + pair.type })));
-  if (pair.type === "Commodity" || pair.type === "Index") {
+  if ((pair.type === "Commodity" || pair.type === "Index") && !q) {
     if (shownMini === symbol) return;
     shownMini = symbol;
     const widget = el("div", { className: "tradingview-widget-container" }, el("div", { className: "tradingview-widget-container__widget" }),
@@ -636,3 +658,7 @@ function crop(id, file) {
 }
 $("uncrop").onclick = () => $("crop").close();
 for (const id of ["cover", "pic"]) $(id).onchange = () => { const f = $(id).files[0]; if (f) crop(id, f); $(id).value = ""; };
+
+$("sheetClose").onclick = () => $("sheet").close();
+$("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").close(); };
+$("sheet").onclose = () => sheetId = null;

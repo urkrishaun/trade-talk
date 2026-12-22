@@ -23,8 +23,7 @@
 <button data-view="groups" data-icon="group" aria-label="Communities"><span>Communities</span></button>
 <button data-view="mine" data-icon="user" aria-label="Profile"><span>Profile</span></button>
 <button class="new primary" data-icon="plus"><span>Create Post</span></button>
-<button data-view="settings" data-icon="settings"><span>Settings</span></button>
-<small class="online">– online</small>
+<div class="foot"><button data-view="settings" data-icon="settings" aria-label="Settings"></button><small class="online">– online</small></div>
 </div></dialog>
 <nav>
 <button data-view="home" data-icon="home" aria-label="Home"><span>Home</span></button>
@@ -88,6 +87,7 @@
 <dialog id="pairs"><div class="row"><input id="find" type="search" placeholder="Find a pair" autocomplete="off"><button id="done">Done</button></div><div id="pairlist"></div></dialog>
 <dialog id="people"><div class="row"><h2 id="ptitle"></h2><button id="pclose">Close</button></div><div id="plist"></div></dialog>
 <dialog id="crop"><h2>Adjust photo</h2><p class="soft">Drag to move, slide to zoom.</p><canvas id="canvas"></canvas><input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><div class="row"><button id="uncrop">Cancel</button><button id="apply" class="primary">Apply</button></div></dialog>
+<dialog id="sheet"><div class="sheethead"><b>Comments</b><button id="sheetClose" class="plain" aria-label="Close">✕</button></div><div id="sheetBody"></div><div id="sheetBar" class="composebar"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>onerror = m => document.getElementById("notice").textContent = "App error: " + m;</script>
 <script src="config.js"></script>
