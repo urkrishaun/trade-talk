@@ -39,15 +39,7 @@
   <p id="notice" role="status"></p>
   <main>
     <section>
-      <div class="box" id="composer">
-        <textarea id="body" maxlength="1000" rows="2" placeholder="Share your thoughts about trading..." aria-label="Your post"></textarea>
-        <div class="row">
-          <input id="ticker" type="search" name="symbol" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" maxlength="12" placeholder="Ticker" aria-label="Ticker">
-          <select id="mood" aria-label="Sentiment"><option value="">Just talking</option><option value="bull">Bullish</option><option value="bear">Bearish</option></select>
-          <label class="file" data-icon="image"><span id="fileName">Photo / video</span><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden></label>
-          <button id="post" class="primary">Post</button>
-        </div>
-      </div>
+      <button class="box" id="composer"><span class="avatar" id="promptAvatar">✎</span><span>What's on your mind about trading?</span><i class="icon" data-icon="image"></i></button>
       <div id="topics"></div>
       <div id="feed"></div>
     </section>
@@ -90,6 +82,18 @@
 <dialog id="sheet"><div class="sheethead"><b>Comments</b><button id="sheetClose" class="plain" aria-label="Close">✕</button></div><div id="sheetBody"></div><div id="sheetBar" class="composebar"></div></dialog>
 <dialog id="noteDialog"><h2>Your note</h2><textarea id="noteText" maxlength="60" rows="2" placeholder="Share a thought (60 characters)"></textarea>
 <div class="row"><button id="noteDelete">Delete note</button><button id="noteCancel">Cancel</button><button id="noteSave" class="primary">Share</button></div></dialog>
+<dialog id="compose">
+  <div class="chead"><span class="logotile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H14v11h-4V9H4z" fill="currentColor"/></svg></span>
+    <span><h2>Share Your Thoughts</h2><small>Join the Trade Talk community...</small></span>
+    <button id="composeClose" class="round2" aria-label="Close">✕</button></div>
+  <div class="field2"><i class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg></i><textarea id="body" maxlength="1000" rows="5" placeholder="What's on your mind about trading?" aria-label="Your post"></textarea><small id="count">0 / 1000</small></div>
+  <div class="tools">
+    <label class="pill"><i class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8zM7.5 8h.01"/></svg></i><input id="ticker" type="search" name="symbol" maxlength="12" placeholder="Ticker" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" aria-label="Ticker"></label>
+    <label class="pill sel"><i class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg></i><select id="mood" aria-label="Sentiment"><option value="">Just talking</option><option value="bull">Bullish</option><option value="bear">Bearish</option></select></label>
+    <label class="pill file"><i class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4M15 8h.01"/></svg></i><span id="fileName">Photo / video</span><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden></label>
+    <button id="post" class="gopost"><i class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></i>Post</button>
+  </div>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>onerror = m => document.getElementById("notice").textContent = "App error: " + m;</script>
 <script src="config.js"></script>

@@ -354,7 +354,7 @@ $("post").onclick = async () => {
     let ok = true;
     if (db) ok = await run(db.from("posts").insert(post));
     else { posts.unshift({ ...post, id: Date.now(), author: user.name, created_at: new Date().toISOString(), likes: [], comments: [] }); saveDemo(); }
-    if (ok) { ["body", "ticker", "mood", "photo"].forEach(id => $(id).value = ""); $("photo").onchange(); }
+    if (ok) { ["body", "ticker", "mood", "photo"].forEach(id => $(id).value = ""); $("photo").onchange(); $("count").textContent = "0 / 1000"; $("compose").close(); }
   } catch (e) { $("notice").textContent = e.message; }
   $("post").disabled = false;
 };
@@ -460,7 +460,7 @@ $("save").onclick = async () => {
     $("edit").close(); $("save").disabled = false; render();
   } catch (e) { fail(e.message); }
 };
-document.querySelectorAll(".new").forEach(b => b.onclick = () => { $("drawer").close(); peer = null; go("home"); $("body").scrollIntoView({ block: "center" }); $("body").focus(); });
+document.querySelectorAll(".new").forEach(b => b.onclick = () => { $("drawer").close(); openCompose(); });
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { $("drawer").close(); peer = null; go(b.dataset.view); });
 $("menu").onclick = () => $("drawer").showModal();
 $("drawer").onclick = e => { if (e.target === $("drawer")) $("drawer").close(); };
@@ -695,15 +695,16 @@ let animOn = read("tt-anim", true);
 (function background() {
   const canvas = $("bg"), pen = canvas.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SPACING = 44;
-  let W = 0, H = 0, last = 0, layers = [], sparks = [];
+  let W = 0, H = 0, last = 0, busy = 0, layers = [], sparks = [];
+  for (const type of ["scroll", "touchmove", "wheel"]) addEventListener(type, () => busy = performance.now() + 250, { passive: true });
   const nudge = (layer, y) => y + (Math.random() - 0.5) * H * layer.wild + (layer.base * H - y) * 0.07;
   function build() {
-    const ratio = Math.min(devicePixelRatio || 1, 1.5);
+    const ratio = innerWidth < 700 ? 0.5 : 0.75;
     W = innerWidth; H = innerHeight;
     canvas.width = W * ratio; canvas.height = H * ratio; pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     layers = [{ base: 0.78, wild: 0.07, speed: 0.18, alpha: 0.45 }, { base: 0.66, wild: 0.08, speed: 0.28, alpha: 0.7 }, { base: 0.52, wild: 0.09, speed: 0.4, alpha: 1 }]
       .map(layer => { const points = []; let y = layer.base * H; for (let i = 0; i < W / SPACING + 4; i++) points.push(y = nudge(layer, y)); return { ...layer, points, shift: 0 }; });
-    sparks = Array.from({ length: Math.round(W * H / 16000) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 0.6 + Math.random() * 1.6, v: 0.1 + Math.random() * 0.3, t: Math.random() * 6 }));
+    sparks = Array.from({ length: Math.round(W * H / (W < 700 ? 30000 : 16000)) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 0.6 + Math.random() * 1.6, v: 0.1 + Math.random() * 0.3, t: Math.random() * 6 }));
   }
   function curve(points, shift) {
     pen.beginPath(); pen.moveTo(-shift, points[0]);
@@ -714,7 +715,7 @@ let animOn = read("tt-anim", true);
   }
   function frame(time) {
     requestAnimationFrame(frame);
-    if (document.hidden || time - last < 33) return;
+    if (document.hidden || time < busy || time - last < (W < 700 ? 42 : 33)) return;
     last = time;
     pen.clearRect(0, 0, W, H);
     if (!animOn) return;
@@ -733,7 +734,7 @@ let animOn = read("tt-anim", true);
       curve(layer.points, layer.shift);
       const stroke = pen.createLinearGradient(0, 0, W, 0); stroke.addColorStop(0, c.line[0]); stroke.addColorStop(1, c.line[1]);
       pen.globalAlpha = layer.alpha; pen.lineWidth = 1.5 + index; pen.strokeStyle = stroke;
-      pen.shadowColor = dark ? c.line[0] : "transparent"; pen.shadowBlur = dark ? 14 : 0; pen.stroke(); pen.shadowBlur = 0;
+      pen.shadowColor = dark ? c.line[0] : "transparent"; pen.shadowBlur = dark && W >= 700 ? 14 : 0; pen.stroke(); pen.shadowBlur = 0;
       pen.lineTo(W + SPACING, H); pen.lineTo(-layer.shift, H); pen.closePath();
       const fill = pen.createLinearGradient(0, H * (layer.base - 0.15), 0, H);
       fill.addColorStop(0, `rgba(${c.fill},${c.fillAlpha * layer.alpha})`); fill.addColorStop(1, `rgba(${c.fill},0)`);
@@ -750,3 +751,13 @@ let animOn = read("tt-anim", true);
   addEventListener("resize", build);
   build(); requestAnimationFrame(frame);
 })();
+
+function openCompose() {
+  if (needUser()) return;
+  $("compose").showModal();
+  $("body").focus();
+}
+$("composer").onclick = openCompose;
+$("composeClose").onclick = () => $("compose").close();
+$("body").oninput = () => $("count").textContent = $("body").value.length + " / 1000";
+$("compose").onclick = e => { if (e.target === $("compose")) $("compose").close(); };
