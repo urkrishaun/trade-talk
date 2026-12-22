@@ -91,11 +91,15 @@ function comment(p, input) {
   const parent = replyTo && replyTo.pid === p.id && body.startsWith("@") ? replyTo.cid : null;
   replyTo = null; input.value = ""; input.style.height = "";
   if (parent) threads.add(parent);
-  p.comments.push({ id: Date.now(), post_id: p.id, user_id: user.id, author: user.name, body, parent_id: parent, likes: [], created_at: new Date().toISOString() });
-  render();
-  if ($("sheet").open) $("sheetInput").focus();
+  const mine = { id: Date.now(), post_id: p.id, user_id: user.id, author: user.name, body, parent_id: parent, likes: [], created_at: new Date().toISOString() };
+  p.comments.push(mine);
+  refresh(p);
+  $("sheetBody").scrollTop = $("sheetBody").scrollHeight;
   if (!db) return write("tradetalk", posts);
-  db.from("comments").insert({ post_id: p.id, body, ...(parent ? { parent_id: parent } : {}) }).then(({ error }) => { if (error) $("notice").textContent = error.message; load(); });
+  db.from("comments").insert({ post_id: p.id, body, ...(parent ? { parent_id: parent } : {}) }).select().single().then(({ data, error }) => {
+    if (error) { $("notice").textContent = error.message; p.comments = p.comments.filter(x => x !== mine); return refresh(p); }
+    Object.assign(mine, { id: data.id, created_at: data.created_at });
+  });
 }
 async function remove(p) {
   if (!await ask("Delete this post? This can't be undone.", "Delete")) return;
@@ -124,14 +128,14 @@ async function share(p) {
 }
 
 let sheetId = null;
-let replyTo = null;
+let replyTo = null, justOpened = null;
 const threads = new Set(), EMOJI = ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂"];
 function likeComment(p, c) {
   if (needUser()) return;
   c.likes = c.likes || [];
   const mine = c.likes.includes(user.id);
   c.likes = mine ? c.likes.filter(x => x !== user.id) : [...c.likes, user.id];
-  render();
+  refresh(p);
   if (!db) return write("tradetalk", posts);
   const query = mine ? db.from("comment_likes").delete().match({ comment_id: c.id, user_id: user.id }) : db.from("comment_likes").insert({ comment_id: c.id });
   query.then(({ error }) => { if (error) { $("notice").textContent = error.message; load(); } });
@@ -147,7 +151,7 @@ function commentRow(p, c, isReply) {
   const own = !!user && (db ? c.user_id === user.id : c.author === user.name), likes = c.likes || [];
   return el("div", { className: "cm" + (isReply ? " sub" : "") }, face(c.user_id, c.author),
     el("div", { className: "cmbody" },
-      el("div", { className: "cmtop" }, el("b", { textContent: nameOf(c.user_id, c.author) }), el("small", { textContent: c.created_at ? ago(c.created_at) : "now" })),
+      el("div", { className: "cmtop" }, el("b", { textContent: uname(c.user_id, c.author) }), el("small", { textContent: c.created_at ? ago(c.created_at) : "now" })),
       el("div", { textContent: c.body }),
       el("div", { className: "cmact" }, el("button", { className: "plain", textContent: "Reply", onclick: () => startReply(p, c) }),
         own && el("button", { className: "plain dots", ariaLabel: "Comment options", onclick: () => commentMenu(p, c) }, icon("dots")))),
@@ -157,7 +161,7 @@ function commentRow(p, c, isReply) {
 const commentList = p => [...p.comments].filter(c => !c.parent_id).sort((a, b) => (a.id || 0) - (b.id || 0)).flatMap(c => {
   const replies = p.comments.filter(r => r.parent_id === c.id).sort((a, b) => (a.id || 0) - (b.id || 0)), open = threads.has(c.id);
   return [commentRow(p, c, false), replies.length && el("button", { className: "plain more", textContent: open ? "Hide replies" : `View ${replies.length} more ${replies.length === 1 ? "reply" : "replies"}`,
-      onclick: () => { open ? threads.delete(c.id) : threads.add(c.id); render(); } }),
+      onclick: () => { open ? threads.delete(c.id) : threads.add(c.id); refresh(p); } }),
     ...(open ? replies.map(r => commentRow(p, r, true)) : [])].filter(Boolean);
 });
 const emojiRow = input => el("div", { className: "emojis" }, ...EMOJI.map(e => el("button", { className: "plain", textContent: e, ariaLabel: "Add " + e,
@@ -225,8 +229,8 @@ function card(p) {
         act("discuss", "chat", shown(p, "hide_comments", p.comments.length), "Comments", commented, () => {
           animate(p.id + "discuss");
           if (matchMedia("(max-width:700px)").matches) { sheetId = p.id; drawSheet(); if (!$("sheet").open) $("sheet").showModal(); }
-          else open ? opened.delete(p.id) : opened.add(p.id);
-          render();
+          else open ? opened.delete(p.id) : (opened.add(p.id), justOpened = p.id);
+          render(); justOpened = null;
         }),
         act("views", "views", shown(p, "hide_views", p.views || 0), "Views", false, () => { animate(p.id + "views"); render(); }),
         act("save", "saved", p.saves || 0, "Save", saved.includes(p.id), () => { animate(p.id + "save"); bookmark(p); }),
@@ -234,7 +238,7 @@ function card(p) {
           animate(p.id + "share"); render();
           share(p).then(ok => { if (ok && !shared.includes(p.id)) { shared.push(p.id); write("tt-shared", shared); render(); } });
         })),
-      ...(open ? [el("div", { className: "dropdown" }, ...commentList(p), emojiRow(input), commentBar(p, input))] : [])));
+      ...(open ? [el("div", { className: "dropdown" + (justOpened === p.id ? " fresh" : "") }, el("div", { className: "cmlist" }, ...commentList(p)), emojiRow(input), commentBar(p, input))] : [])));
   article.dataset.id = p.id;
   watcher.observe(article);
   return article;
@@ -844,6 +848,21 @@ function postMenu(p) {
 }
 function commentMenu(p, c) {
   const sync = query => query.then(({ error }) => { if (error) { $("notice").textContent = error.message; load(); } });
-  openActions([{ label: "Edit comment", fn: () => editText("Edit comment", c.body, 500, body => { c.body = body; render(); if (db) sync(db.from("comments").update({ body }).eq("id", c.id)); else write("tradetalk", posts); }) },
-    { label: "Delete comment", danger: true, fn: () => { p.comments = p.comments.filter(x => x !== c); render(); if (db) sync(db.from("comments").delete().eq("id", c.id)); else write("tradetalk", posts); } }]);
+  openActions([{ label: "Edit comment", fn: () => editText("Edit comment", c.body, 500, body => { c.body = body; refresh(p); if (db) sync(db.from("comments").update({ body }).eq("id", c.id)); else write("tradetalk", posts); }) },
+    { label: "Delete comment", danger: true, fn: () => { p.comments = p.comments.filter(x => x !== c); refresh(p); if (db) sync(db.from("comments").delete().eq("id", c.id)); else write("tradetalk", posts); } }]);
+}
+
+// Update only the comments of one post, so the rest of the page doesn't redraw.
+function uname(id, fallback) { return profiles[id]?.username || fallback; }
+function refresh(p) {
+  if ($("sheet").open && sheetId === p.id)
+    $("sheetBody").replaceChildren(...(p.comments.length ? commentList(p) : [el("p", { className: "soft", textContent: "No comments yet. Start the conversation." })]));
+  const article = document.querySelector(`article[data-id="${p.id}"]`);
+  if (!article) return;
+  article.querySelector(".cmlist")?.replaceChildren(...commentList(p));
+  const button = article.querySelector(".act.discuss");
+  if (button) {
+    button.querySelector("span").textContent = shown(p, "hide_comments", p.comments.length);
+    button.classList.toggle("on", !!user && p.comments.some(c => db ? c.user_id === user.id : c.author === user.name));
+  }
 }

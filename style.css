@@ -294,3 +294,9 @@ body[data-view=markets] .x{display:block}}
 #wrows{scrollbar-width:none}#wrows::-webkit-scrollbar{display:none}
 .wcols{grid-template-columns:36px minmax(0,1fr) 90px 68px;padding:6px 8px}.wcols span:first-child{grid-column:1 / 3;text-align:left}
 @media(min-width:1200px){body[data-view=markets] .wcols{grid-template-columns:36px minmax(0,1fr) 100px 76px 100px 100px 96px;padding:6px 8px}}
+/* comment box and message bar: even heights */
+.dropdown{animation:none}.dropdown.fresh{animation:drop .25s ease}
+.cbar{align-items:center}.cbar>*{align-self:center}.cbar textarea{display:block;margin:0;height:40px;padding:8px 16px}.cbar .avatar,.cbar .icon{margin:0}.cbar .plain.post{height:40px;padding:0 4px;display:inline-flex;align-items:center}
+.composebar{min-height:0;padding:6px 8px;gap:8px;border-radius:28px}
+.composebar>textarea{display:block;margin:0!important;height:36px;padding:7px 6px!important;line-height:22px}
+.composebar .round{width:36px;height:36px}.composebar .round .icon svg{width:18px;height:18px}
