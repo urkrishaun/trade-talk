@@ -691,47 +691,97 @@ if (db) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) touch(); });
 }
 
-// Animated candlesticks behind the app. Colours follow the light/dark theme.
+// Trading wall: a full-screen grid of animated chart panels behind the app. Decorative only, the data is random.
 let animOn = read("tt-anim", true);
 (function background() {
   const canvas = $("bg"), pen = canvas.getContext("2d"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const GAP = 22, candles = [];
-  let width = 0, height = 0, shift = 0, price = 0, last = 0;
-  const next = () => {
-    const open = price, close = price + (Math.random() - 0.48) * 26;
-    price = close * 0.995 + height * 0.5 * 0.005;
-    return { open, close, high: Math.max(open, close) + Math.random() * 14, low: Math.min(open, close) - Math.random() * 14 };
-  };
-  function resize() {
+  const SYMBOLS = ["BTC/USDT", "ETH/USDT", "EUR/USD", "XAU/USD", "SPX500", "NAS100", "GBP/JPY", "US30", "SOL/USDT", "USOIL", "DXY", "DAX40", "XRP/USDT", "USD/JPY", "AUD/USD", "XAG/USD"];
+  const TYPES = ["candles", "area", "bars", "depth", "heat", "candles", "area", "candles"], STEP = 9;
+  let panels = [], W = 0, H = 0, last = 0;
+  const walk = (open, vol) => { const close = open + (Math.random() - 0.48) * vol;
+    return { o: open, c: close, h: Math.max(open, close) + Math.random() * vol * 0.6, l: Math.min(open, close) - Math.random() * vol * 0.6, v: Math.random() }; };
+  function build() {
     const ratio = Math.min(devicePixelRatio || 1, 1.5);
-    width = innerWidth; height = innerHeight;
-    canvas.width = width * ratio; canvas.height = height * ratio;
-    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-    price = height * 0.62; candles.length = 0;
-    for (let i = 0; i < width / GAP + 3; i++) candles.push(next());
+    W = innerWidth; H = innerHeight;
+    canvas.width = W * ratio; canvas.height = H * ratio; pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const cols = W < 600 ? 2 : Math.max(2, Math.round(W / 330)), rows = Math.max(2, Math.round(H / (W < 600 ? 250 : 230)));
+    const gap = 10, w = (W - gap) / cols - gap, h = (H - gap) / rows - gap;
+    panels = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const n = r * cols + c, data = [], count = Math.ceil(w / STEP) + 2;
+      let price = 0; for (let i = 0; i < count; i++) { const k = walk(price, 1); data.push(k); price = k.c; }
+      panels.push({ x: gap + c * (w + gap), y: gap + r * (h + gap), w, h, type: TYPES[(n * 3 + r) % TYPES.length], sym: SYMBOLS[n % SYMBOLS.length],
+        tf: ["1m", "5m", "15m", "1H", "4H", "1D"][(n * 5) % 6], speed: 0.25 + ((n * 37) % 10) / 16, shift: 0, data, depth: Array.from({ length: 36 }, () => Math.random()) });
+    }
+  }
+  function paint(p, time, c) {
+    const top = p.y + 26, height = p.h - 34, left = p.x + 8, width = p.w - 16, d = p.data;
+    const lo = Math.min(...d.map(k => k.l)), hi = Math.max(...d.map(k => k.h)), span = hi - lo || 1;
+    const Y = v => top + height - (v - lo) / span * height, X = i => left + i * STEP - p.shift;
+    const up = d.at(-1).c >= d[0].o;
+    pen.save(); pen.beginPath(); pen.rect(p.x, p.y + 22, p.w, p.h - 22); pen.clip();
+    if (p.type === "candles") d.forEach((k, i) => {
+      pen.globalAlpha = c.alpha; pen.fillStyle = pen.strokeStyle = k.c >= k.o ? c.up : c.down;
+      pen.beginPath(); pen.moveTo(X(i) + 3, Y(k.h)); pen.lineTo(X(i) + 3, Y(k.l)); pen.stroke();
+      pen.fillRect(X(i), Math.min(Y(k.o), Y(k.c)), 6, Math.max(2, Math.abs(Y(k.o) - Y(k.c))));
+    });
+    if (p.type === "area") {
+      const g = pen.createLinearGradient(0, top, 0, top + height); g.addColorStop(0, up ? c.up : c.down); g.addColorStop(1, "transparent");
+      pen.beginPath(); d.forEach((k, i) => i ? pen.lineTo(X(i), Y(k.c)) : pen.moveTo(X(i), Y(k.c)));
+      pen.strokeStyle = up ? c.up : c.down; pen.lineWidth = 2; pen.globalAlpha = c.alpha + 0.2; pen.stroke();
+      pen.lineTo(X(d.length - 1), top + height); pen.lineTo(X(0), top + height); pen.fillStyle = g; pen.globalAlpha = 0.22; pen.fill();
+    }
+    if (p.type === "bars") d.forEach((k, i) => {
+      pen.fillStyle = k.c >= k.o ? c.up : c.down; pen.globalAlpha = c.alpha;
+      const bar = (0.15 + k.v) / 1.15 * height; pen.fillRect(X(i), top + height - bar, 6, bar);
+    });
+    if (p.type === "depth") {
+      const half = width / 2, wave = Math.sin(time / 900 + p.x) * 0.06;
+      for (const side of [-1, 1]) {
+        let total = 0; const pts = p.depth.map((v, i) => (total += v + wave * (i % 3)));
+        pen.beginPath(); pen.moveTo(left + half, top + height);
+        pts.forEach((v, i) => pen.lineTo(left + half + side * (i / pts.length) * half, top + height - v / total * height * 0.95));
+        pen.lineTo(left + half + side * half, top + height); pen.closePath();
+        pen.fillStyle = side < 0 ? c.up : c.down; pen.globalAlpha = 0.28; pen.fill();
+        pen.strokeStyle = pen.fillStyle; pen.globalAlpha = c.alpha + 0.2; pen.stroke();
+      }
+    }
+    if (p.type === "heat") {
+      const cell = 14, cols = Math.floor(width / cell), rows = Math.floor(height / cell);
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        const v = (Math.sin(i * 0.7 + j * 0.9 + time * 0.0013 * p.speed) + Math.sin(i * 0.3 - j * 0.5 + time * 0.0008)) / 4 + 0.5;
+        pen.fillStyle = v > 0.5 ? c.up : c.down; pen.globalAlpha = Math.abs(v - 0.5) * 1.5 * c.alpha * 1.6;
+        pen.fillRect(left + i * cell, top + j * cell, cell - 2, cell - 2);
+      }
+    }
+    pen.restore(); pen.globalAlpha = 1;
+    pen.fillStyle = c.text; pen.font = "600 11px ui-monospace, Menlo, Consolas, monospace";
+    pen.fillText(`${p.sym} · ${p.tf}`, p.x + 10, p.y + 16);
+    pen.fillStyle = up ? c.up : c.down; pen.fillText(up ? "▲" : "▼", p.x + p.w - 22, p.y + 16);
   }
   function frame(time) {
     requestAnimationFrame(frame);
     if (document.hidden || time - last < 33) return;
     last = time;
-    pen.clearRect(0, 0, width, height);
+    pen.clearRect(0, 0, W, H);
     if (!animOn) return;
-    const dark = document.documentElement.dataset.theme === "dark", alpha = dark ? 0.32 : 0.2;
-    if (!still) shift += 0.5;
-    if (shift >= GAP) { shift -= GAP; candles.shift(); candles.push(next()); }
-    pen.strokeStyle = dark ? "#ffffff0d" : "#0b1a4012"; pen.lineWidth = 1;
-    for (let y = height * 0.15; y < height; y += height * 0.17) { pen.beginPath(); pen.moveTo(0, y); pen.lineTo(width, y); pen.stroke(); }
-    pen.globalAlpha = alpha;
-    candles.forEach((c, i) => {
-      const x = i * GAP - shift, up = c.close >= c.open;
-      pen.fillStyle = pen.strokeStyle = up ? "#12b886" : "#f0506e";
-      pen.beginPath(); pen.moveTo(x + 5, c.high); pen.lineTo(x + 5, c.low); pen.stroke();
-      pen.fillRect(x, Math.min(c.open, c.close), 10, Math.max(3, Math.abs(c.close - c.open)));
-    });
-    pen.globalAlpha = alpha * 2.2; pen.strokeStyle = dark ? "#6f9bff" : "#0b5cff"; pen.lineWidth = 2; pen.beginPath();
-    candles.forEach((c, i) => i ? pen.lineTo(i * GAP - shift + 5, c.close) : pen.moveTo(-shift + 5, c.close));
-    pen.stroke(); pen.globalAlpha = 1;
+    const dark = document.documentElement.dataset.theme === "dark";
+    const c = dark ? { up: "#19e3a3", down: "#ff5c7a", line: "#6f9bff", text: "#9db4ff99", alpha: 0.5, panel: "#ffffff08", edge: "#7ea2ff26", base: ["#060a18", "#0b1530"] }
+      : { up: "#0aa377", down: "#e0345a", line: "#0b5cff", text: "#33466f99", alpha: 0.42, panel: "#ffffff80", edge: "#0b5cff22", base: ["#eaf1ff", "#d9e6ff"] };
+    const sky = pen.createLinearGradient(0, 0, W, H); sky.addColorStop(0, c.base[0]); sky.addColorStop(1, c.base[1]);
+    pen.fillStyle = sky; pen.fillRect(0, 0, W, H);
+    for (const [fx, fy, color] of [[0.25, 0.3, dark ? "#3b6bff30" : "#5b8cff2e"], [0.8, 0.75, dark ? "#19e3a322" : "#19e3a322"]]) {
+      const gx = W * (fx + 0.12 * Math.sin(time / 7000 + fx * 9)), gy = H * (fy + 0.1 * Math.cos(time / 9000 + fy * 7));
+      const glow = pen.createRadialGradient(gx, gy, 0, gx, gy, Math.max(W, H) * 0.5); glow.addColorStop(0, color); glow.addColorStop(1, "transparent");
+      pen.fillStyle = glow; pen.fillRect(0, 0, W, H);
+    }
+    for (const p of panels) {
+      pen.fillStyle = c.panel; pen.strokeStyle = c.edge; pen.lineWidth = 1;
+      pen.beginPath(); pen.roundRect ? pen.roundRect(p.x, p.y, p.w, p.h, 12) : pen.rect(p.x, p.y, p.w, p.h); pen.fill(); pen.stroke();
+      if (!still) { p.shift += p.speed; if (p.shift >= STEP) { p.shift -= STEP; p.data.shift(); p.data.push(walk(p.data.at(-1).c, 1)); } }
+      paint(p, time, c);
+    }
   }
-  addEventListener("resize", resize);
-  resize(); requestAnimationFrame(frame);
+  addEventListener("resize", build);
+  build(); requestAnimationFrame(frame);
 })();

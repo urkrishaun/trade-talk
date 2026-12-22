@@ -204,3 +204,10 @@ body{background:var(--bg)}
 .composebar textarea:focus,.composebar textarea:focus-visible,.reply textarea:focus-visible{outline:0;box-shadow:none}
 .reply textarea{border:1px solid var(--line);border-radius:14px;padding:9px 12px;background:var(--card)}
 .reply textarea:focus-visible{border-color:var(--brand)}
+/* glass over the trading wall */
+.box,article,aside .card{background:color-mix(in srgb,var(--card) 74%,transparent);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+#drawer,#drawer>div{background:color-mix(in srgb,var(--card) 70%,transparent);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%)}
+#title,.chathead{background:color-mix(in srgb,var(--bg) 35%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+nav{background:color-mix(in srgb,var(--card) 75%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.composebar,.comment{background:color-mix(in srgb,var(--card) 80%,transparent)}
+#sheet{background:color-mix(in srgb,var(--card) 92%,transparent)}
