@@ -211,3 +211,4 @@ body{background:var(--bg)}
 nav{background:color-mix(in srgb,var(--card) 75%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .composebar,.comment{background:color-mix(in srgb,var(--card) 80%,transparent)}
 #sheet{background:color-mix(in srgb,var(--card) 92%,transparent)}
+@media(max-width:700px){main{padding-top:64px}.chatting main{padding-top:0}}
