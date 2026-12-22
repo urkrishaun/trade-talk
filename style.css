@@ -265,3 +265,32 @@ body[data-view=markets] .wrow{grid-template-columns:36px minmax(0,1fr) 100px 76p
 body[data-view=markets] .wcols{grid-template-columns:minmax(0,1fr) 100px 76px 100px 100px 96px;padding-left:50px}
 body[data-view=markets] .x{display:block}}
 .x{display:none}
+/* X-style post */
+.xpost{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;padding:14px 16px}
+.xpost .pic{padding:0;align-self:start}.xpost .avatar,.xpost img.avatar{width:46px;height:46px}
+.xmain{min-width:0}.xhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 6px;min-height:24px}
+.xhead .nm{padding:0;font-size:1rem}.xhead .soft{font-size:.9rem}.xhead .tick{font-weight:600;color:var(--brand);font-size:.9rem}
+.xhead .trash{margin-left:auto;align-self:center}.xpost>.xmain>p{margin:4px 0 10px;line-height:1.5}
+.xpost .actions{justify-content:space-between;border:0;margin-top:6px;padding:0;min-height:36px}.xpost .act.share{margin-left:0}.xpost .act{padding:0 8px 0 0}
+.xpost .dropdown{margin-top:8px}
+/* Instagram-style comments */
+.cm{display:flex;gap:12px;align-items:flex-start;padding:12px 0}.cm.sub{margin-left:48px}
+.cmtop{display:flex;gap:8px;align-items:baseline}.cmtop small{color:var(--soft)}
+.cmact{display:flex;gap:14px;align-items:center;margin-top:2px}.cmact .plain{padding:2px 0;font-size:.85rem;font-weight:600;color:var(--soft)}
+.heart{flex-direction:column;gap:2px;padding:4px 6px;color:var(--soft)}.heart small{min-height:14px;font-size:.78rem}.heart.on{color:#f0284a}.heart.on svg{fill:currentColor}.heart svg{width:18px;height:18px}
+.more{display:flex;align-items:center;gap:12px;margin:0 0 4px 48px;padding:4px 0;font-size:.85rem;font-weight:600;color:var(--soft)}.more::before{content:"";width:28px;border-top:1px solid var(--line)}
+.emojis{display:flex;justify-content:space-between;padding:8px 4px;font-size:1.5rem}.emojis .plain{font-size:1.5rem;padding:4px}
+.cbar{display:flex;align-items:center;gap:10px;margin-top:4px}.cbar .avatar{width:36px;height:36px;flex:none}
+.cbar textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:24px;background:color-mix(in srgb,var(--bg) 60%,transparent);padding:9px 16px;line-height:22px;max-height:120px;resize:none;outline:0}
+.cbar textarea:focus-visible{border-color:var(--brand)}
+#sheet{height:72dvh}#sheet .sheethead{position:relative;justify-content:center;border:0;padding:6px 18px 10px}#sheet .sheethead .plain{position:absolute;right:12px;top:0}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:10px auto 6px}
+#sheetBody{padding:0 16px}#sheetEmoji{border-top:1px solid var(--line);margin:0 12px}#sheetBar{padding:6px 14px calc(12px + env(safe-area-inset-bottom))}
+/* chat message bar, tidy */
+.composebar{display:flex;align-items:center;gap:8px;padding:6px;min-height:56px;border-radius:32px}
+.composebar>textarea{flex:1;min-width:0;height:40px;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:9px 6px!important;line-height:22px;resize:none;outline:0!important;align-self:center}
+.composebar .round{width:40px;height:40px;border-radius:50%;padding:0;flex:none}
+/* watchlist headings line up with the values */
+#wrows{scrollbar-width:none}#wrows::-webkit-scrollbar{display:none}
+.wcols{grid-template-columns:36px minmax(0,1fr) 90px 68px;padding:6px 8px}.wcols span:first-child{grid-column:1 / 3;text-align:left}
+@media(min-width:1200px){body[data-view=markets] .wcols{grid-template-columns:36px minmax(0,1fr) 100px 76px 100px 100px 96px;padding:6px 8px}}
