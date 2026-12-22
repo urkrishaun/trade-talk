@@ -242,3 +242,26 @@ nav{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #composer{backdrop-filter:none}}
 .pill input{width:64px}.pill{padding:0 14px}#compose .tools{flex-wrap:nowrap}@media(max-width:700px){#compose .tools{flex-wrap:wrap}.pill input{width:70px}}
 .pill{white-space:nowrap;flex:none}.pill #ticker{width:70px}#compose{width:min(700px,94vw)}@media(max-width:700px){.pill{flex:1 1 auto}}
+/* menus and Instagram-style comments */
+.dots svg{stroke-width:3.2}.trash.dots{padding:6px 10px}
+#actions{width:min(340px,90vw);padding:8px;border-radius:20px}#actionList{display:flex;flex-direction:column}
+#actions button{width:100%;border:0;background:none;padding:14px;border-radius:12px;font-weight:600}#actionList button+button{border-top:1px solid var(--line);border-radius:0}
+#actions .danger2{color:#e5364f}#actionClose{margin-top:6px;border-top:6px solid var(--bg)!important}
+#textEdit{width:min(440px,92vw)}#textEdit textarea{width:100%;margin-bottom:10px;border:1px solid var(--line);border-radius:12px}#textEdit .row{justify-content:flex-end}
+.cm{display:flex;gap:12px;align-items:flex-start;padding:10px 0}.cm .avatar{width:36px;height:36px;font-size:.85rem;flex:none}
+.cmbody{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35}.cmbody small{display:block;color:var(--soft);margin-top:2px}
+.cm .dots{margin-left:auto;color:var(--soft);padding:4px 8px}
+.dropdown{border-top:1px solid var(--line);margin-top:6px}.reply .avatar,.composebar>.avatar,#sheetBar>.avatar{width:34px;height:34px;flex:none}
+.reply .icon:first-child{flex:none}.plain.post{color:var(--brand);font-weight:700;font-size:.95rem}
+#sheet .composebar{border-radius:30px;padding:6px 12px 6px 8px}
+/* markets: the watchlist slides left to fill the page */
+@media(min-width:1200px){
+main{grid-template-columns:600px minmax(0,1fr);transition:grid-template-columns .5s ease,gap .5s ease,padding .5s ease}
+body[data-view=markets] main{grid-template-columns:0px minmax(0,1fr);gap:0}
+body[data-view=markets] section{overflow:hidden;opacity:0;pointer-events:none;transition:opacity .25s}
+body[data-view=markets] aside{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:12px;align-items:stretch}
+body[data-view=markets] aside .list{max-height:none}body[data-view=markets] .spark svg{height:170px}body[data-view=markets] #wdetail .price{font-size:2.4rem}
+body[data-view=markets] .wrow{grid-template-columns:36px minmax(0,1fr) 100px 76px 100px 100px 96px}
+body[data-view=markets] .wcols{grid-template-columns:minmax(0,1fr) 100px 76px 100px 100px 96px;padding-left:50px}
+body[data-view=markets] .x{display:block}}
+.x{display:none}

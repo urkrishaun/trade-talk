@@ -4,6 +4,7 @@ const db = URL_ && KEY ? supabase.createClient(URL_, KEY) : null;
 let user = db ? null : { id: "me", name: "You" };
 let posts = [], view = "home", messages = [], peer = null, group = "", query = "", openId = null, profiles = {}, follows = [], who = null, tab = "Posts", online = new Set(), announce = () => {};
 const ICONS = {
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
   send: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
   views: "M5 20V11M12 20V4M19 20v-6",
   settings: "M12 15a3 3 0 100-6 3 3 0 000 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
@@ -118,8 +119,13 @@ async function share(p) {
 }
 
 let sheetId = null;
-const commentList = p => [...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c =>
-  el("div", { className: "comment" }, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), c.body));
+const commentList = p => [...p.comments].sort((a, b) => (a.id || 0) - (b.id || 0)).map(c => {
+  const own = !!user && (db ? c.user_id === user.id : c.author === user.name);
+  return el("div", { className: "cm" }, face(c.user_id, c.author),
+    el("div", { className: "cmbody" }, el("div", {}, el("b", { textContent: nameOf(c.user_id, c.author) + " " }), el("span", { textContent: c.body })),
+      el("small", { textContent: c.created_at ? ago(c.created_at) : "now" })),
+    own && el("button", { className: "plain dots", ariaLabel: "Comment options", onclick: () => commentMenu(p, c) }, icon("dots")));
+});
 function box(id, placeholder, max, submit) {
   const t = el("textarea", { placeholder, maxLength: max, rows: 1, autocomplete: "off", spellcheck: true });
   if (id) t.id = id;
@@ -134,7 +140,7 @@ function drawSheet() {
   const input = box("sheetInput", "Write a comment", 500, t => { animate(p.id + "discuss"); comment(p, t); });
   input.value = keep;
   $("sheetBody").replaceChildren(...(p.comments.length ? commentList(p) : [el("p", { className: "soft", textContent: "No comments yet. Start the conversation." })]));
-  $("sheetBar").replaceChildren(input, el("button", { className: "primary", textContent: "Send", onclick: () => { animate(p.id + "discuss"); comment(p, input); } }));
+  $("sheetBar").replaceChildren(user ? face(user.id, user.name) : icon("user"), input, el("button", { className: "plain post", textContent: "Post", onclick: () => { animate(p.id + "discuss"); comment(p, input); } }));
   $("sheetBody").scrollTop = $("sheetBody").scrollHeight;
   if (focused) input.focus();
 }
@@ -167,25 +173,25 @@ function card(p) {
           el("time", { textContent: new Date(p.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) }))),
       p.ticker && el("span", { textContent: "$" + p.ticker }),
       p.mood && el("span", { className: p.mood, textContent: p.mood === "bull" ? "Bullish" : "Bearish" }),
-      user?.id === (p.user_id || "me") && el("button", { className: "plain trash", ariaLabel: "Delete post", onclick: () => remove(p) }, icon("trash"))),
+      user?.id === (p.user_id || "me") && el("button", { className: "plain trash dots", ariaLabel: "Post options", onclick: () => postMenu(p) }, icon("dots"))),
     el("p", { textContent: p.body }),
     media(p),
     el("div", { className: "actions" },
-      act("like", "like", p.likes.length, "Like", p.likes.some(l => l.user_id === user?.id), () => { animate(p.id + "like"); like(p); }),
-      act("discuss", "chat", p.comments.length, "Comments", commented, () => {
+      act("like", "like", shown(p, "hide_likes", p.likes.length), "Like", p.likes.some(l => l.user_id === user?.id), () => { animate(p.id + "like"); like(p); }),
+      act("discuss", "chat", shown(p, "hide_comments", p.comments.length), "Comments", commented, () => {
         animate(p.id + "discuss");
         if (matchMedia("(max-width:700px)").matches) { sheetId = p.id; drawSheet(); if (!$("sheet").open) $("sheet").showModal(); }
         else open ? opened.delete(p.id) : opened.add(p.id);
         render();
       }),
-      act("views", "views", p.views || 0, "Views", false, () => { animate(p.id + "views"); render(); }),
+      act("views", "views", shown(p, "hide_views", p.views || 0), "Views", false, () => { animate(p.id + "views"); render(); }),
       act("save", "saved", p.saves || 0, "Save", saved.includes(p.id), () => { animate(p.id + "save"); bookmark(p); }),
       act("share", "share", "", "Share", shared.includes(p.id), () => {
         animate(p.id + "share"); render();
         share(p).then(ok => { if (ok && !shared.includes(p.id)) { shared.push(p.id); write("tt-shared", shared); render(); } });
       })),
     ...(open ? [el("div", { className: "dropdown" }, ...commentList(p),
-      el("div", { className: "row reply" }, input, el("button", { textContent: "Send", onclick: () => { animate(p.id + "discuss"); comment(p, input); } })))] : []));
+      el("div", { className: "row reply" }, user ? face(user.id, user.name) : icon("user"), input, el("button", { className: "plain post", textContent: "Post", onclick: () => { animate(p.id + "discuss"); comment(p, input); } })))] : []));
   article.dataset.id = p.id;
   watcher.observe(article);
   return article;
@@ -234,7 +240,7 @@ function inbox() {
       return [stamp, el("div", { className: "msg" + (mine ? " mine" : "") }, mine ? null : face(peer.id, peer.name), bubble)].filter(Boolean);
     });
     return [el("div", { className: "chathead row" }, el("button", { className: "plain", textContent: "←", ariaLabel: "Back", onclick: () => { peer = null; render(); } }),
-      dotted(peer.id, peer.name), el("span", {}, el("b", { textContent: nameOf(peer.id, peer.name) }), statusLine(peer.id))),
+      dotted(peer.id, peer.name), el("span", {}, el("b", { textContent: displayName(peer.id, peer.name) }), statusLine(peer.id))),
       el("div", { className: "chat" }, ...lines),
       el("div", { className: "composebar" }, el("button", { className: "primary round", ariaLabel: "Send a photo or video", onclick: () => file.click() }, icon("image")), file, input,
         el("button", { className: "primary round", ariaLabel: "Send message", onclick: () => send(input) }, icon("send")))];
@@ -247,10 +253,10 @@ function inbox() {
     const unread = messages.filter(m => m.sender === c.id && m.id > (seen[c.id] || 0)).length;
     const status = unread ? (unread > 4 ? "4+" : unread) + " new" : c.last.sender === user.id ? "Sent" : c.last.body.slice(0, 30);
     return el("button", { className: "chatrow" + (unread ? " unread" : ""), onclick: () => chatWith(c.id, c.name) }, dotted(c.id, c.name),
-      el("span", {}, el("b", { textContent: nameOf(c.id, c.name) }), el("small", { textContent: status + (c.last.created_at ? ", " + ago(c.last.created_at) : "") })));
+      el("span", {}, el("b", { textContent: displayName(c.id, c.name) }), el("small", { textContent: status + (c.last.created_at ? ", " + ago(c.last.created_at) : "") })));
   });
   return [
-    el("div", { className: "notes" }, bubble(user.id, user.name, "Your note", setNote), ...people.map(x => bubble(x.id, x.username, x.username, () => chatWith(x.id, x.name || x.username)))),
+    el("div", { className: "notes" }, bubble(user.id, user.name, "Your note", setNote), ...people.map(x => bubble(x.id, x.username, x.name || x.username, () => chatWith(x.id, x.name || x.username)))),
     ...(rows.length ? rows : [empty("No chats yet. Tap New message to start one.")])];
 }
 function requests() {
@@ -546,7 +552,7 @@ async function prices() {
   const crypto_ = [...new Set([...list, picked])].filter(x => PAIRS[x].coin);
   try {
     if (crypto_.length) (await json("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=" + encodeURIComponent(JSON.stringify(crypto_))))
-      .forEach(t => quotes[t.symbol] = { last: +t.lastPrice, change: +t.priceChangePercent, diff: +t.priceChange, high: +t.highPrice, low: +t.lowPrice });
+      .forEach(t => quotes[t.symbol] = { last: +t.lastPrice, change: +t.priceChangePercent, diff: +t.priceChange, high: +t.highPrice, low: +t.lowPrice, vol: +t.quoteVolume });
   } catch { /* keep the last prices */ }
   const others = [...new Set([...list, picked])].filter(x => PAIRS[x].yf);
   if (others.length) try {
@@ -571,7 +577,8 @@ function drawList() {
         if (editing) { list = list.filter(y => y !== x); write("tt-watch", list); return drawList(); }
         picked = x; drawList(); drawDetail(); prices();
       } }, logo(x), el("b", { textContent: x }), el("span", { textContent: q ? digits(q.last) : "—" }),
-      el("span", { className: editing ? "bear" : tone(q), textContent: editing ? "Remove" : percent(q) }));
+      el("span", { className: editing ? "bear" : tone(q), textContent: editing ? "Remove" : percent(q) }),
+      ...[q?.high && digits(q.high), q?.low && digits(q.low), q?.vol && compact(q.vol)].map(v => el("span", { className: "x", textContent: v || "—" })));
   }));
 }
 function spark(points, up) {
@@ -599,8 +606,10 @@ async function drawDetail() {
   box.replaceChildren(head, ...(q ? [el("div", { className: "price", textContent: digits(q.last) }),
     el("div", { className: tone(q), textContent: `${q.diff >= 0 ? "+" : ""}${digits(q.diff)}  ${percent(q)}` }),
     points && spark(points, q.change >= 0),
-    q.high ? stat("24h high", digits(q.high)) : stat("Source", "Daily reference rate"),
-    q.low ? stat("24h low", digits(q.low)) : null].filter(Boolean) : [el("p", { className: "soft", textContent: "Price unavailable right now." })]));
+    stat("Open", digits(q.last - q.diff)),
+    q.high ? stat("High", digits(q.high)) : stat("Source", "Reference rate"),
+    q.low ? stat("Low", digits(q.low)) : null,
+    q.vol ? stat("Volume (USDT)", compact(q.vol)) : null].filter(Boolean) : [el("p", { className: "soft", textContent: "Price unavailable right now." })]));
 }
 function watchlist() {
   if (started2 || !$("wrows").closest("aside").offsetParent) return;
@@ -761,3 +770,37 @@ $("composer").onclick = openCompose;
 $("composeClose").onclick = () => $("compose").close();
 $("body").oninput = () => $("count").textContent = $("body").value.length + " / 1000";
 $("compose").onclick = e => { if (e.target === $("compose")) $("compose").close(); };
+
+const compact = n => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 }).format(n);
+function displayName(id, fallback) { return profiles[id]?.name || profiles[id]?.username || fallback; }
+function shown(p, flag, count) { return p[flag] && (p.user_id || "me") !== user?.id ? "" : count; }
+// Small menus, like Instagram's.
+function openActions(items) {
+  $("actionList").replaceChildren(...items.map(item => el("button", { className: item.danger ? "danger2" : "", textContent: item.label,
+    onclick: () => { $("actions").close(); item.fn(); } })));
+  $("actions").showModal();
+}
+$("actionClose").onclick = () => $("actions").close();
+$("actions").onclick = e => { if (e.target === $("actions")) $("actions").close(); };
+function editText(title, value, max, save) {
+  $("teTitle").textContent = title; $("teBox").value = value; $("teBox").maxLength = max;
+  $("teSave").onclick = () => { const text = $("teBox").value.trim(); if (text) { save(text); $("textEdit").close(); } };
+  $("textEdit").showModal();
+}
+$("teCancel").onclick = () => $("textEdit").close();
+function savePost(p, fields) {
+  Object.assign(p, fields); render();
+  if (!db) return write("tradetalk", posts);
+  db.from("posts").update(fields).eq("id", p.id).then(({ error }) => { if (error) { $("notice").textContent = error.message; load(); } });
+}
+function postMenu(p) {
+  const toggle = (flag, label) => ({ label: (p[flag] ? "Show " : "Hide ") + label + " count", fn: () => savePost(p, { [flag]: !p[flag] }) });
+  openActions([{ label: "Edit post", fn: () => editText("Edit post", p.body, 1000, body => savePost(p, { body })) },
+    toggle("hide_likes", "like"), toggle("hide_comments", "comment"), toggle("hide_views", "view"),
+    { label: "Delete post", danger: true, fn: () => remove(p) }]);
+}
+function commentMenu(p, c) {
+  const sync = query => query.then(({ error }) => { if (error) { $("notice").textContent = error.message; load(); } });
+  openActions([{ label: "Edit comment", fn: () => editText("Edit comment", c.body, 500, body => { c.body = body; render(); if (db) sync(db.from("comments").update({ body }).eq("id", c.id)); else write("tradetalk", posts); }) },
+    { label: "Delete comment", danger: true, fn: () => { p.comments = p.comments.filter(x => x !== c); render(); if (db) sync(db.from("comments").delete().eq("id", c.id)); else write("tradetalk", posts); } }]);
+}

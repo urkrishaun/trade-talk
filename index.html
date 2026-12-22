@@ -45,7 +45,7 @@
     </section>
     <aside>
       <div class="card list"><div class="whead"><b>Watchlist</b><button id="wadd" aria-label="Add pair">+</button><button id="wedit" aria-label="Remove pairs">×</button></div>
-        <div class="wcols"><span>Symbol</span><span>Last</span><span>Chg%</span></div><div id="wrows"></div></div>
+        <div class="wcols"><span>Symbol</span><span>Last</span><span>Chg%</span><span class="x">High</span><span class="x">Low</span><span class="x">Volume</span></div><div id="wrows"></div></div>
       <div class="card"><b>Details</b><div id="wdetail"></div></div>
     </aside>
     
@@ -94,6 +94,8 @@
     <button id="post" class="gopost"><i class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></i>Post</button>
   </div>
 </dialog>
+<dialog id="actions"><div id="actionList"></div><button id="actionClose">Cancel</button></dialog>
+<dialog id="textEdit"><h2 id="teTitle"></h2><textarea id="teBox" rows="4"></textarea><div class="row"><button id="teCancel">Cancel</button><button id="teSave" class="primary">Save</button></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>onerror = m => document.getElementById("notice").textContent = "App error: " + m;</script>
 <script src="config.js"></script>
